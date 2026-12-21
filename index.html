@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>動物記憶翻翻樂 4×4</title>
+<style>
+  :root{
+    --ink:#4A3B32;
+    --ink-soft:#8A7365;
+    --panel:#FFFDF9;
+    --line:#FFE0C6;
+    --shadow:rgba(191,140,102,.35);
+    --back-a:#8E7BFF;
+    --back-b:#5FA8F7;
+    --back-shadow:rgba(86,70,180,.38);
+    --ok-a:#7FD6A0;
+    --ok-b:#4FB88A;
+    --ok-shadow:rgba(64,150,110,.35);
+  }
+
+  *{ box-sizing:border-box; }
+
+  html,body{ height:100%; }
+
+  body{
+    margin:0;
+    font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(circle at 12% 8%, #FFFAF2 0%, rgba(255,250,242,0) 55%),
+      radial-gradient(circle at 88% 92%, #FFE1C8 0%, rgba(255,225,200,0) 55%),
+      linear-gradient(160deg, #FFF4E7 0%, #FFE7D2 60%, #FFD9BD 100%);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:clamp(14px, 3vw, 28px);
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+  }
+
+  .game{
+    width:100%;
+    max-width:520px;
+    display:flex;
+    flex-direction:column;
+    gap:clamp(12px,2.4vw,18px);
+  }
+
+  /* ---------- 頂部資訊 ---------- */
+  .topbar{ text-align:center; }
+
+  .title{
+    margin:0;
+    font-size:clamp(20px, 5.2vw, 27px);
+    font-weight:800;
+    letter-spacing:.06em;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:.4em;
+  }
+  .title .paw{ font-size:1.05em; }
+
+  .subtitle{
+    margin:6px 0 0;
+    font-size:clamp(12px, 3vw, 14px);
+    color:var(--ink-soft);
+    letter-spacing:.03em;
+  }
+
+  .stats{
+    margin-top:clamp(12px,2.5vw,16px);
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:clamp(8px,2vw,12px);
+  }
+
+  .stat{
+    background:var(--panel);
+    border:2px solid var(--line);
+    border-radius:16px;
+    padding:clamp(7px,1.6vw,10px) 4px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:2px;
+    box-shadow:0 4px 0 rgba(255,224,198,.85);
+  }
+  .stat span{
+    font-size:clamp(10px,2.4vw,11px);
+    color:var(--ink-soft);
+    letter-spacing:.12em;
+  }
+  .stat strong{
+    font-size:clamp(15px,3.8vw,19px);
+    font-weight:800;
+    font-variant-numeric:tabular-nums;
+    letter-spacing:.02em;
+  }
+
+  /* ---------- 棋盤 ---------- */
+  .board{
+    display:grid;
+    grid-template-columns:repeat(4, 1fr);
+    gap:clamp(8px, 2vw, 13px);
+    width:100%;
+  }
+
+  .card{
+    position:relative;
+    aspect-ratio:1 / 1;
+    padding:0;
+    margin:0;
+    border:none;
+    background:transparent;
+    cursor:pointer;
+    perspective:900px;
+    border-radius:18px;
+    outline:none;
+  }
+
+  .card-inner{
+    position:absolute;
+    inset:0;
+    transform-style:preserve-3d;
+    transition:transform .46s cubic-bezier(.42,.02,.28,1.12);
+    border-radius:18px;
+  }
+
+  .card.flipped .card-inner,
+  .card.matched .card-inner{ transform:rotateY(180deg); }
+
+  .card-face{
+    position:absolute;
+    inset:0;
+    border-radius:18px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+    backface-visibility:hidden;
+    -webkit-backface-visibility:hidden;
+  }
+
+  /* 卡背 */
+  .card-back{
+    background:linear-gradient(150deg, var(--back-a), var(--back-b));
+    box-shadow:
+      0 5px 0 var(--back-shadow),
+      inset 0 0 0 3px rgba(255,255,255,.28);
+  }
+  .card-back::before{
+    content:"";
+    position:absolute;
+    inset:0;
+    background-image:radial-gradient(circle, rgba(255,255,255,.20) 2px, transparent 2.6px);
+    background-size:15px 15px;
+  }
+  .back-mark{
+    position:relative;
+    z-index:1;
+    font-size:clamp(19px, 4.6vw, 30px);
+    font-weight:800;
+    color:rgba(255,255,255,.95);
+    text-shadow:0 2px 0 rgba(60,45,150,.25);
+  }
+
+  /* 卡面 */
+  .card-front{
+    transform:rotateY(180deg);
+    background:linear-gradient(180deg,#FFFFFF,#FFF8F1);
+    box-shadow:
+      0 5px 0 var(--shadow),
+      inset 0 0 0 3px #FFEBD9;
+    padding:8%;
+  }
+  .card-front svg{
+    width:100%;
+    height:100%;
+    display:block;
+  }
+
+  /* 配對成功 */
+  .card.matched{ cursor:default; }
+  .card.matched .card-front{
+    box-shadow:
+      0 5px 0 var(--ok-shadow),
+      inset 0 0 0 3px #C6EFD6;
+    background:linear-gradient(180deg,#FFFFFF,#F4FFF8);
+  }
+  .card.matched .card-inner{
+    animation:matchPop .42s cubic-bezier(.34,1.56,.64,1);
+  }
+  @keyframes matchPop{
+    0%  { transform:rotateY(180deg) scale(1); }
+    45% { transform:rotateY(180deg) scale(1.10); }
+    100%{ transform:rotateY(180deg) scale(1); }
+  }
+
+  /* 配對失敗 */
+  .card.wrong .card-inner{
+    animation:shake .42s ease;
+  }
+  @keyframes shake{
+    0%,100%{ transform:rotateY(180deg) translateX(0); }
+    20%    { transform:rotateY(180deg) translateX(-7px); }
+    45%    { transform:rotateY(180deg) translateX(7px); }
+    70%    { transform:rotateY(180deg) translateX(-4px); }
+    88%    { transform:rotateY(180deg) translateX(4px); }
+  }
+
+  .card:focus-visible .card-inner{
+    box-shadow:0 0 0 4px rgba(142,123,255,.55);
+  }
+
+  /* ---------- 按鈕 ---------- */
+  .btn{
+    align-self:center;
+    min-width:160px;
+    padding:13px 30px;
+    font-family:inherit;
+    font-size:clamp(14px, 3.4vw, 16px);
+    font-weight:800;
+    letter-spacing:.08em;
+    color:#fff;
+    background:linear-gradient(150deg,#FFB067,#FF8A5B);
+    border:none;
+    border-radius:999px;
+    cursor:pointer;
+    box-shadow:0 5px 0 #D97244, 0 10px 22px rgba(217,114,68,.28);
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .btn:hover{ transform:translateY(-1px); box-shadow:0 6px 0 #D97244, 0 12px 26px rgba(217,114,68,.32); }
+  .btn:active{ transform:translateY(4px); box-shadow:0 1px 0 #D97244, 0 4px 12px rgba(217,114,68,.25); }
+  .btn:focus-visible{ outline:3px solid rgba(142,123,255,.6); outline-offset:3px; }
+
+  /* ---------- 勝利畫面 ---------- */
+  .win{
+    position:fixed;
+    inset:0;
+    z-index:50;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:24px;
+    background:rgba(74,59,50,.42);
+    backdrop-filter:blur(5px);
+    -webkit-backdrop-filter:blur(5px);
+    animation:fadeIn .25s ease;
+  }
+  .win.hidden{ display:none; }
+  @keyframes fadeIn{ from{opacity:0} to{opacity:1} }
+
+  .win-card{
+    background:var(--panel);
+    border:3px solid var(--line);
+    border-radius:26px;
+    padding:clamp(24px,6vw,36px) clamp(28px,7vw,46px);
+    text-align:center;
+    box-shadow:0 22px 50px rgba(90,60,40,.3);
+    animation:popIn .38s cubic-bezier(.34,1.56,.64,1);
+  }
+  @keyframes popIn{
+    from{ transform:scale(.85); opacity:0; }
+    to  { transform:scale(1);   opacity:1; }
+  }
+
+  .win-emoji{ font-size:44px; line-height:1; }
+  .win-card h2{
+    margin:10px 0 6px;
+    font-size:clamp(19px,5vw,23px);
+    letter-spacing:.05em;
+  }
+  .win-card p{
+    margin:0 0 20px;
+    font-size:14px;
+    color:var(--ink-soft);
+    letter-spacing:.03em;
+  }
+  .win-card p strong{
+    color:#E8724A;
+    font-size:16px;
+    font-variant-numeric:tabular-nums;
+  }
+
+  html,body{height:auto}
+  body{min-height:100vh;min-height:100dvh;align-items:flex-start;overflow-x:hidden;
+    padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));
+    background:radial-gradient(circle at 10% 8%,#fffdf6,transparent 45%),radial-gradient(circle at 92% 18%,#ffe0ec,transparent 40%),radial-gradient(circle at 15% 90%,#e3f4ff,transparent 42%),linear-gradient(160deg,#fff4e7,#ffe5d0 60%,#ffd6c0)}
+  .game{margin:auto;position:relative;z-index:1}
+  .decor,.fx{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+  .decor{z-index:0}.fx{z-index:60}
+  .decor span{position:absolute;color:#e58b70;opacity:.16;animation:float 9s ease-in-out infinite alternate}
+  @keyframes float{to{transform:translateY(-26px) rotate(14deg)}}
+  .stat{box-shadow:0 4px 0 #ffd9b8,inset 0 2px 0 #fff}
+  .bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;font-size:13px;color:#705a4d;min-height:30px}
+  .combo{font-weight:800;color:#b34a1e;background:#fff3c4;border-radius:99px;padding:4px 12px;visibility:hidden}
+  .combo.on{visibility:visible}.combo.pulse{animation:pulse .45s ease}
+  @keyframes pulse{50%{transform:scale(1.2)}}
+  .card{aspect-ratio:1/1;min-width:0}
+  .card-inner{transition:transform .42s cubic-bezier(.3,.7,.3,1.15)}
+  .card-back{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Cg opacity='.38'%3E%3Cg fill='white'%3E%3Cellipse cx='20' cy='25' rx='7' ry='6'/%3E%3Ccircle cx='11' cy='18' r='3'/%3E%3Ccircle cx='17' cy='12' r='3'/%3E%3Ccircle cx='25' cy='12' r='3'/%3E%3Ccircle cx='30' cy='18' r='3'/%3E%3C/g%3E%3Cg transform='translate(40 40)'%3E%3Cg fill='white'%3E%3Cellipse cx='20' cy='25' rx='7' ry='6'/%3E%3Ccircle cx='11' cy='18' r='3'/%3E%3Ccircle cx='17' cy='12' r='3'/%3E%3Ccircle cx='25' cy='12' r='3'/%3E%3Ccircle cx='30' cy='18' r='3'/%3E%3C/g%3E%3C/g%3E%3Cpath fill='%23FFF2B0' d='M60 9l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1zM20 50l2 6 7 1-5 4 1 6-5-3-6 3 2-6-5-4 7-1z'/%3E%3Cg fill='white'%3E%3Ccircle cx='40' cy='6' r='2'/%3E%3Ccircle cx='6' cy='42' r='2'/%3E%3Ccircle cx='74' cy='38' r='2'/%3E%3Ccircle cx='40' cy='72' r='2'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") center/88% no-repeat,linear-gradient(150deg,#9b8aff,#62a9f5);box-shadow:0 6px 0 #6656bd,inset 0 0 0 3px #ffffff80,inset 0 0 0 6px #6656bd38}
+  .card-back::before{content:none}
+  .card-front{box-shadow:0 6px 0 #dfbca0,inset 0 0 0 3px #ffe7d1,inset 0 0 0 6px #fff}
+  .card-face::after{content:"";position:absolute;left:10%;right:10%;top:5%;height:22%;border-radius:50%;background:linear-gradient(#ffffffa0,#fff0);pointer-events:none}
+  .card::after{content:"";position:absolute;inset:-2px;border-radius:20px;pointer-events:none;opacity:0;z-index:2}
+  .card.matched::after{box-shadow:0 0 0 2px #4fb88a,0 0 14px 4px #5ed39899;opacity:.45;animation:glowOk .8s ease}
+  .card.wrong::after{box-shadow:0 0 0 3px #e85a62,0 0 14px 4px #ff6b7599;opacity:.9;animation:glowNo .4s ease}
+  @keyframes glowOk{30%{opacity:1}}
+  @keyframes glowNo{from{opacity:0}}
+  .card:focus-visible{outline:3px solid #4b34c9;outline-offset:3px}
+  .actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+  .btn{min-height:48px;min-width:130px;padding:12px 22px;background:linear-gradient(150deg,#d9622f,#c24a24)}
+  .sound{background:linear-gradient(150deg,#7564d6,#5946b8);box-shadow:0 5px 0 #43358f}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .win{backdrop-filter:none;-webkit-backdrop-filter:none;background:#4a3b3299;overflow:auto;padding:16px}
+  .win.hidden{display:none}
+  .win-card{margin:auto;max-width:100%}
+  .stars{font-size:42px;color:#e5d8ce;letter-spacing:4px}
+  .stars b{color:#f5ad16;display:inline-block;animation:popIn .5s both}
+  .stars b:nth-child(2){animation-delay:.15s}.stars b:nth-child(3){animation-delay:.3s}
+  .p{position:absolute;font-size:15px;animation:burst .7s ease-out forwards}
+  @keyframes burst{to{transform:translate(var(--x),var(--y)) scale(.4) rotate(180deg);opacity:0}}
+  .c{position:absolute;top:-16px;width:8px;height:14px;border-radius:2px;animation:fall 2.2s ease-in forwards}
+  @keyframes fall{to{transform:translate(var(--x),105vh) rotate(720deg);opacity:.3}}
+  @media (orientation:landscape) and (max-height:700px){.game{max-width:clamp(300px,calc(100vh - 250px),520px)}}
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+    .decor,.fx{display:none}
+  }
+</style>
+</head>
+<body>
+
+<div class="decor" aria-hidden="true"></div>
+<div class="fx" aria-hidden="true"></div>
+<p id="live" class="sr" aria-live="polite"></p>
+
+<div class="game">
+  <header class="topbar">
+    <h1 class="title"><span class="paw">🐾</span>動物記憶翻翻樂</h1>
+    <p class="subtitle">翻開卡片，找出 8 對相同的動物圖卡</p>
+
+    <div class="stats">
+      <div class="stat"><span>步數</span><strong id="moves">0</strong></div>
+      <div class="stat"><span>配對</span><strong id="pairs">0 / 8</strong></div>
+      <div class="stat"><span>時間</span><strong id="time">00:00</strong></div>
+    </div>
+  </header>
+
+  <div class="bar"><span id="best"></span><span id="combo" class="combo"></span></div>
+
+  <main id="board" class="board" aria-label="4乘4動物圖卡棋盤"></main>
+
+  <div class="actions">
+    <button id="restart" class="btn" type="button">重新開始</button>
+    <button id="sound" class="btn sound" type="button" aria-pressed="true">音效：開</button>
+  </div>
+</div>
+
+<div id="win" class="win hidden" role="dialog" aria-modal="true" aria-labelledby="win-title">
+  <div class="win-card">
+    <div id="stars" class="stars" role="img"></div>
+    <h2 id="win-title">全部配對成功！</h2>
+    <p>共 <strong id="win-moves">0</strong> 步，用時 <strong id="win-time">00:00</strong></p>
+    <p id="praise"></p>
+    <button id="playAgain" class="btn" type="button">再玩一次</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     一、同風格動物 SVG 圖卡（統一扁平風、統一五官比例）
+     ========================================================= */
+
+  const EYE = '#3B2A2C';
+
+  /* 共用漸層只定義一次，避免同款卡片的 id 重複 */
+  const TONES = {
+    cat: ['#FFD59A', '#F5A854'], dog: ['#E6B383', '#BF8152'], rabbit: ['#FFFFFF', '#F4E6EA'],
+    bear: ['#CF9B70', '#A26F4B'], panda: ['#FFFFFF', '#ECEAF0'], fox: ['#FFA560', '#E9702C'],
+    frog: ['#B8EA92', '#76C566'], penguin: ['#687A9E', '#39445F']
+  };
+  document.body.insertAdjacentHTML('beforeend',
+    '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>' +
+    Object.keys(TONES).map(function (k) {
+      return '<radialGradient id="g-' + k + '" cx=".38" cy=".3" r=".8">' +
+        '<stop offset="0" stop-color="' + TONES[k][0] + '"/><stop offset="1" stop-color="' + TONES[k][1] + '"/></radialGradient>';
+    }).join('') + '</defs></svg>');
+
+  const tone = function (k) { return 'url(#g-' + k + ')'; };
+
+  /* 圓潤大頭 + 柔光 */
+  function head(k, line) {
+    return `<ellipse cx="50" cy="58" rx="36" ry="31" fill="${tone(k)}" stroke="${line}" stroke-width="1.6"/>
+      <ellipse cx="34" cy="39" rx="9" ry="4.5" fill="#FFF" opacity=".45" transform="rotate(-28 34 39)"/>`;
+  }
+  /* 水汪汪大眼：兩顆高光 */
+  function eyes(y, dx) {
+    return [50 - dx, 50 + dx].map(function (x) {
+      return `<ellipse cx="${x}" cy="${y}" rx="5.6" ry="6.6" fill="${EYE}"/>
+        <circle cx="${x + 1.8}" cy="${y - 2.6}" r="2.3" fill="#FFF"/>
+        <circle cx="${x - 2}" cy="${y + 2.8}" r="1.1" fill="#FFF"/>`;
+    }).join('');
+  }
+  function blush(y) {
+    return [25, 75].map(function (x) {
+      return `<ellipse cx="${x}" cy="${y}" rx="7" ry="4.2" fill="#FF7F9D" opacity=".45"/>
+        <path d="M${x - 3} ${y + 1.5} l2 -3 M${x + 1} ${y + 1.5} l2 -3" stroke="#F2607F" stroke-width="1" stroke-linecap="round" opacity=".6"/>`;
+    }).join('');
+  }
+  /* 小小的 ω 嘴 */
+  function mouth(y, color) {
+    return `<path d="M43.5 ${y} q3.2 4.8 6.5 0 q3.3 4.8 6.5 0" stroke="${color}" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  function nose(y, color) {
+    return `<ellipse cx="50" cy="${y}" rx="4" ry="2.8" fill="${color}"/><circle cx="48.6" cy="${y - 1}" r=".9" fill="#FFF" opacity=".8"/>`;
+  }
+  function pointEars(k, line, inner) {
+    return `<path d="M17 50 Q12 8 22 12 Q34 17 47 31 Z M83 50 Q88 8 78 12 Q66 17 53 31 Z" fill="${tone(k)}" stroke="${line}" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M22 37 Q19 18 24 19 Q31 22 37 30 Z M78 37 Q81 18 76 19 Q69 22 63 30 Z" fill="${inner}"/>`;
+  }
+  function roundEars(fill, inner) {
+    return [23, 77].map(function (x) {
+      return `<circle cx="${x}" cy="33" r="14" fill="${fill}"/><circle cx="${x}" cy="33" r="7" fill="${inner}"/>`;
+    }).join('');
+  }
+  function svg(inner) {
+    return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><ellipse cx="50" cy="93" rx="28" ry="4.5" fill="#7A5A45" opacity=".14"/>${inner}</svg>`;
+  }
+
+  const CAT = svg(`${pointEars('cat', '#D98B3F', '#FFB9B3')}${head('cat', '#D98B3F')}
+    <path d="M50 29 v10 M41 30 l2 8 M59 30 l-2 8" stroke="#DE8B38" stroke-width="3.4" stroke-linecap="round"/>
+    <ellipse cx="50" cy="73" rx="15" ry="10" fill="#FFF3E2"/>
+    ${eyes(59, 16)}${blush(70)}${nose(68, '#F0708C')}${mouth(73, '#8A4F38')}
+    <path d="M16 63 l-10 -2 M16 70 l-9 2 M84 63 l10 -2 M84 70 l9 2" stroke="#B8763F" stroke-width="1.6" stroke-linecap="round"/>`);
+
+  const DOG = svg(`${head('dog', '#A46B40')}
+    <path d="M27 34 C8 30 2 52 9 66 C14 76 24 70 25 58 Z M73 34 C92 30 98 52 91 66 C86 76 76 70 75 58 Z" fill="#9A633D"/>
+    <ellipse cx="65" cy="56" rx="12" ry="13" fill="#F6E0C4"/>
+    <ellipse cx="50" cy="74" rx="18" ry="13" fill="#FFF0DC"/>
+    ${eyes(57, 15)}${blush(70)}${nose(68, '#4A2F27')}
+    <path d="M46 76 h8 v4 a4 4.5 0 0 1 -8 0 z" fill="#FF849C"/>${mouth(73, '#6B4030')}`);
+
+  const RABBIT = svg(`<g fill="${tone('rabbit')}" stroke="#DCC5CD" stroke-width="1.6">
+      <ellipse cx="33" cy="24" rx="10" ry="22" transform="rotate(-10 33 24)"/>
+      <ellipse cx="67" cy="24" rx="10" ry="22" transform="rotate(14 67 24)"/></g>
+    <ellipse cx="33" cy="23" rx="4.6" ry="15" fill="#FFBCCB" transform="rotate(-10 33 23)"/>
+    <ellipse cx="67" cy="23" rx="4.6" ry="15" fill="#FFBCCB" transform="rotate(14 67 23)"/>
+    ${head('rabbit', '#DCC5CD')}
+    <g fill="#FF9DB5"><circle cx="72" cy="31" r="4.5"/><circle cx="79" cy="36" r="4.5"/><circle cx="76" cy="44" r="4.5"/><circle cx="68" cy="43" r="4.5"/><circle cx="66" cy="35" r="4.5"/></g>
+    <circle cx="72.5" cy="38" r="4" fill="#FFD75E"/>
+    ${eyes(59, 15)}${blush(70)}${nose(68, '#F27C99')}${mouth(72, '#A96C7B')}
+    <path d="M47 77.5 h6 v4 h-6 z M50 77.5 v4" fill="#FFF" stroke="#C99AA6" stroke-width=".9"/>`);
+
+  const BEAR = svg(`${roundEars('#A26F4B', '#F0C4A4')}${head('bear', '#8A5B3C')}
+    <ellipse cx="50" cy="73" rx="17" ry="12.5" fill="#F8E4C9"/>
+    ${eyes(58, 16)}${blush(70)}${nose(68, '#4A2F27')}${mouth(73, '#6B4030')}
+    <path d="M50 88 L36 82 Q33 89 36 95 Z M50 88 L64 82 Q67 89 64 95 Z" fill="#F0606E"/>
+    <circle cx="50" cy="88" r="4" fill="#D9465A"/>`);
+
+  const PANDA = svg(`${roundEars('#45404C', '#6B6374')}${head('panda', '#CFCAD6')}
+    <ellipse cx="33" cy="60" rx="11" ry="13" fill="#45404C" transform="rotate(32 33 60)"/>
+    <ellipse cx="67" cy="60" rx="11" ry="13" fill="#45404C" transform="rotate(-32 67 60)"/>
+    ${eyes(59, 15)}
+    <circle cx="35" cy="59" r="6.2" fill="none" stroke="#FFF" stroke-width=".8" opacity=".6"/>
+    <circle cx="65" cy="59" r="6.2" fill="none" stroke="#FFF" stroke-width=".8" opacity=".6"/>
+    ${blush(74)}${nose(70, '#45404C')}${mouth(75, '#45404C')}
+    <path d="M54 28 Q62 10 78 14 Q72 30 54 28 Z M52 28 Q44 14 32 18 Q37 31 52 28 Z" fill="#83C96B" stroke="#5DA34B" stroke-width="1.2"/>`);
+
+  const FOX = svg(`${pointEars('fox', '#C95A1E', '#FFE0C8')}
+    <path d="M20 20 Q14 10 22 12 L31 18 Z M80 20 Q86 10 78 12 L69 18 Z" fill="#6E3A28"/>
+    ${head('fox', '#C95A1E')}
+    <path d="M15 62 Q34 57 50 74 Q66 57 85 62 Q81 88 50 89 Q19 88 15 62 Z" fill="#FFF6EC"/>
+    ${eyes(58, 17)}${blush(71)}${nose(70, '#4A2F27')}${mouth(75, '#6B4030')}`);
+
+  const FROG = svg(`<g fill="${tone('frog')}" stroke="#5CA650" stroke-width="1.6">
+      <circle cx="29" cy="35" r="17"/><circle cx="71" cy="35" r="17"/></g>
+    ${head('frog', '#5CA650')}
+    <circle cx="30" cy="37" r="12" fill="#FFF"/><circle cx="70" cy="37" r="12" fill="#FFF"/>
+    ${eyes(38, 19)}
+    <ellipse cx="50" cy="75" rx="21" ry="11" fill="#E4F8C8"/>
+    ${blush(62)}
+    <circle cx="46" cy="56" r="1.4" fill="#3E7A36"/><circle cx="54" cy="56" r="1.4" fill="#3E7A36"/>
+    <path d="M37 64 Q50 83 63 64 Z" fill="#8E3F4C" stroke="#3E7A36" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M43 71 Q50 66 57 71 Q50 77 43 71 Z" fill="#FF849C"/>`);
+
+  const PENGUIN = svg(`<path d="M19 58 Q3 70 9 80 Q18 79 25 70 Z M81 58 Q97 70 91 80 Q82 79 75 70 Z" fill="#39445F"/>
+    ${head('penguin', '#2E3850')}
+    <path d="M50 45 C40 33 19 42 20 62 C21 80 36 87 50 87 C64 87 79 80 80 62 C81 42 60 33 50 45 Z" fill="#FFF"/>
+    <path d="M48 28 Q44 16 54 14 Q50 20 55 28 Z" fill="#39445F"/>
+    ${eyes(59, 15)}${blush(71)}
+    <path d="M42 68 Q50 62 58 68 Q50 78 42 68 Z" fill="#FFB43D" stroke="#E8902A" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M26 80 Q50 93 74 80 L72 87 Q50 98 28 87 Z" fill="#FF7F8E"/>
+    <path d="M62 88 l10 -2 2 11 -9 1 z" fill="#F0606E"/>`);
+
+  /* --- 8 種動物定義（4×4 = 8 對） --- */
+  const ANIMALS = [
+    { id: 'cat',     name: '貓咪', svg: CAT },
+    { id: 'dog',     name: '小狗', svg: DOG },
+    { id: 'rabbit',  name: '兔子', svg: RABBIT },
+    { id: 'bear',    name: '小熊', svg: BEAR },
+    { id: 'panda',   name: '熊貓', svg: PANDA },
+    { id: 'fox',     name: '狐狸', svg: FOX },
+    { id: 'frog',    name: '青蛙', svg: FROG },
+    { id: 'penguin', name: '企鵝', svg: PENGUIN }
+  ];
+
+  const TOTAL_PAIRS = ANIMALS.length;   // 8
+  const TOTAL_CARDS = TOTAL_PAIRS * 2;  // 16
+
+  /* =========================================================
+     二、DOM 參照
+     ========================================================= */
+
+  const boardEl   = document.getElementById('board');
+  const movesEl   = document.getElementById('moves');
+  const pairsEl   = document.getElementById('pairs');
+  const timeEl    = document.getElementById('time');
+  const restartEl = document.getElementById('restart');
+  const winEl     = document.getElementById('win');
+  const winMoves  = document.getElementById('win-moves');
+  const winTime   = document.getElementById('win-time');
+  const playAgain = document.getElementById('playAgain');
+
+  /* =========================================================
+     三、遊戲狀態
+     ========================================================= */
+
+  let firstCard = null;
+  let secondCard = null;
+  let locked = false;
+
+  let moves = 0;
+  let matchedPairs = 0;
+
+  let startTime = null;
+  let timerId = null;
+  let combo = 0;
+  let finalSec = 0;
+  const pending = new Set();
+
+  const $ = function (id) { return document.getElementById(id); };
+  const gameEl = document.querySelector('.game');
+  const fxEl = document.querySelector('.fx');
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  /* 可統一取消的延遲任務：避免重置後舊回呼污染新局 */
+  function later(fn, ms) {
+    const id = setTimeout(function () { pending.delete(id); fn(); }, ms);
+    pending.add(id);
+  }
+  function load(key) {
+    try { return JSON.parse(localStorage.getItem('flipfun.' + key)); } catch (e) { return null; }
+  }
+  function save(key, value) {
+    try { localStorage.setItem('flipfun.' + key, JSON.stringify(value)); } catch (e) {}
+  }
+  function say(text) { $('live').textContent = text; }
+
+  /* ---------- 音效（WebAudio 合成） ---------- */
+  let soundOn = load('sound') !== false;
+  let audio = null;
+  function play(notes, gap, type) {
+    if (!soundOn) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!audio) audio = new Ctx();
+      if (audio.state === 'suspended') audio.resume().catch(function () {});
+      notes.forEach(function (freq, i) {
+        const t = audio.currentTime + i * gap;
+        const osc = audio.createOscillator();
+        const vol = audio.createGain();
+        osc.type = type || 'sine';
+        osc.frequency.value = freq;
+        vol.gain.setValueAtTime(0.12, t);
+        vol.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        osc.connect(vol).connect(audio.destination);
+        osc.start(t);
+        osc.stop(t + 0.17);
+      });
+    } catch (e) {}
+  }
+  function showSound() {
+    $('sound').textContent = '音效：' + (soundOn ? '開' : '關');
+    $('sound').setAttribute('aria-pressed', String(soundOn));
+  }
+
+  /* ---------- 連擊、粒子、紀錄 ---------- */
+  function showCombo() {
+    const el = $('combo');
+    el.className = 'combo';
+    el.textContent = '連擊 ×' + combo;
+    if (combo > 1) {
+      void el.offsetWidth;
+      el.className = 'combo on pulse';
+    }
+  }
+  function piece(cls, x, y, dx, dy) {
+    const el = document.createElement('span');
+    el.className = cls;
+    el.style.left = x + 'px';
+    if (cls === 'p') el.style.top = y + 'px';
+    el.style.setProperty('--x', dx + 'px');
+    el.style.setProperty('--y', dy + 'px');
+    el.addEventListener('animationend', function () { el.remove(); });
+    fxEl.appendChild(el);
+    return el;
+  }
+  function burst(card) {
+    if (calm.matches) return;
+    const r = card.getBoundingClientRect();
+    for (let i = 0; i < 6; i++) {
+      const angle = i * Math.PI / 3;
+      const el = piece('p', r.left + r.width / 2 - 7, r.top + r.height / 2 - 10, Math.cos(angle) * 46, Math.sin(angle) * 46);
+      el.textContent = '★';
+      el.style.color = i % 2 ? '#ffc229' : '#4fb88a';
+    }
+  }
+  function confetti() {
+    if (calm.matches) return;
+    const colors = ['#ff8fa3', '#ffc94d', '#7fd6a0', '#5fa8f7', '#9b8aff'];
+    for (let i = 0; i < 50; i++) {
+      const el = piece('c', Math.random() * window.innerWidth, 0, Math.random() * 120 - 60, 0);
+      el.style.background = colors[i % colors.length];
+      el.style.animationDelay = Math.random() * 0.7 + 's';
+    }
+  }
+  function showBest(best) {
+    $('best').textContent = best ? '最佳：' + best.moves + ' 步｜' + formatTime(best.time) : '最佳紀錄：尚無';
+  }
+  let best = load('best');
+  if (!best || !Number.isFinite(best.moves) || !Number.isFinite(best.time)) best = null;
+
+  function label(card) {
+    const i = Number(card.dataset.index);
+    const done = card.classList.contains('matched');
+    const open = done || card.classList.contains('flipped');
+    card.setAttribute('aria-label', '第 ' + (Math.floor(i / 4) + 1) + ' 列第 ' + (i % 4 + 1) + ' 張，' +
+      (open ? card.dataset.name + (done ? '，已配對' : '') : '未翻開'));
+    card.setAttribute('aria-disabled', String(done));
+  }
+
+  /* =========================================================
+     四、工具函式
+     ========================================================= */
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function formatTime(sec) {
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return m + ':' + s;
+  }
+
+  function buildDeck() {
+    const deck = [];
+    ANIMALS.forEach(function (animal) {
+      deck.push(animal);
+      deck.push(animal);
+    });
+    return shuffle(deck.slice());
+  }
+
+  /* =========================================================
+     五、計時器
+     ========================================================= */
+
+  function startTimer() {
+    startTime = Date.now();
+    timerId = window.setInterval(function () {
+      const sec = Math.floor((Date.now() - startTime) / 1000);
+      timeEl.textContent = formatTime(sec);
+    }, 250);
+  }
+
+  function stopTimer() {
+    if (timerId !== null) {
+      window.clearInterval(timerId);
+      timerId = null;
+    }
+  }
+
+  function elapsedSeconds() {
+    return startTime ? Math.floor((Date.now() - startTime) / 1000) : 0;
+  }
+
+  /* =========================================================
+     六、畫面渲染
+     ========================================================= */
+
+  function render() {
+    boardEl.innerHTML = '';
+
+    const deck = buildDeck();
+
+    deck.forEach(function (animal, index) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'card';
+      card.dataset.animal = animal.id;
+      card.dataset.name = animal.name;
+      card.dataset.index = index;
+      label(card);
+
+      card.innerHTML =
+        '<div class="card-inner">' +
+          '<div class="card-face card-back"></div>' +
+          '<div class="card-face card-front">' + animal.svg + '</div>' +
+        '</div>';
+
+      card.addEventListener('click', function () { handleFlip(card); });
+      boardEl.appendChild(card);
+    });
+  }
+
+  /* =========================================================
+     七、翻牌邏輯
+     ========================================================= */
+
+  function handleFlip(card) {
+    if (locked) return;
+    if (card.classList.contains('flipped') || card.classList.contains('matched')) return;
+
+    if (startTime === null) startTimer();
+
+    card.classList.add('flipped');
+    label(card);
+    moves++;
+    movesEl.textContent = moves;
+    play([520], 0, 'triangle');
+
+    if (firstCard === null) {
+      firstCard = card;
+      say('翻開' + card.dataset.name);
+      return;
+    }
+
+    secondCard = card;
+    locked = true;
+
+    const a = firstCard;
+    const b = secondCard;
+
+    if (a.dataset.animal === b.dataset.animal) {
+      /* 最後一對：點下的當下就停止計時 */
+      if (matchedPairs === TOTAL_PAIRS - 1) {
+        finalSec = elapsedSeconds();
+        stopTimer();
+        timeEl.textContent = formatTime(finalSec);
+      }
+      later(function () {
+        a.classList.add('matched');
+        b.classList.add('matched');
+        label(a);
+        label(b);
+        matchedPairs++;
+        combo++;
+        showCombo();
+        burst(a);
+        burst(b);
+        const base = 660 * Math.pow(2, Math.min(combo - 1, 6) / 6);
+        play([base, base * 1.26], 0.09);
+        pairsEl.textContent = matchedPairs + ' / ' + TOTAL_PAIRS;
+        say('配對成功：' + a.dataset.name + (combo > 1 ? '，連擊 ' + combo : ''));
+        resetTurn();
+        if (matchedPairs === TOTAL_PAIRS) later(finishGame, 450);
+      }, 380);
+    } else {
+      later(function () {
+        a.classList.add('wrong');
+        b.classList.add('wrong');
+        combo = 0;
+        showCombo();
+        play([240, 180], 0.11, 'triangle');
+        say(a.dataset.name + '和' + b.dataset.name + '不相同');
+      }, 330);
+
+      later(function () {
+        a.classList.remove('flipped', 'wrong');
+        b.classList.remove('flipped', 'wrong');
+        label(a);
+        label(b);
+        resetTurn();
+      }, 1000);
+    }
+  }
+
+  function resetTurn() {
+    firstCard = null;
+    secondCard = null;
+    locked = false;
+  }
+
+  /* =========================================================
+     八、結束與重置
+     ========================================================= */
+
+  function finishGame() {
+    const byMoves = moves <= 28 ? 3 : moves <= 40 ? 2 : 1;
+    const byTime = finalSec <= 60 ? 3 : finalSec <= 120 ? 2 : 1;
+    const stars = Math.min(byMoves, byTime);
+    const improved = best && (moves < best.moves || finalSec < best.time);
+    best = {
+      moves: best ? Math.min(best.moves, moves) : moves,
+      time: best ? Math.min(best.time, finalSec) : finalSec
+    };
+    save('best', best);
+    showBest(best);
+
+    winMoves.textContent = moves;
+    winTime.textContent = formatTime(finalSec);
+    $('stars').innerHTML = '<b>★</b>'.repeat(stars) + '☆'.repeat(3 - stars);
+    $('stars').setAttribute('aria-label', '三星中獲得 ' + stars + ' 星');
+    const text = ['完成啦！每一局都讓記憶更熟練。', '很棒喔！再少翻幾張就能拿三星。', '記憶大師！又快又準！'][stars - 1];
+    $('praise').textContent = text + (improved ? ' 🏆 刷新最佳紀錄！' : '');
+    winEl.classList.remove('hidden');
+    gameEl.inert = true;
+    playAgain.focus();
+    say('全部配對成功，' + stars + ' 星。' + text);
+    play([523, 659, 784, 1047], 0.13);
+    confetti();
+  }
+
+  function resetGame() {
+    stopTimer();
+    pending.forEach(clearTimeout);
+    pending.clear();
+    fxEl.textContent = '';
+    gameEl.inert = false;
+    combo = 0;
+    finalSec = 0;
+    showCombo();
+    say('');
+
+    firstCard = null;
+    secondCard = null;
+    locked = false;
+
+    moves = 0;
+    matchedPairs = 0;
+    startTime = null;
+
+    movesEl.textContent = '0';
+    pairsEl.textContent = '0 / ' + TOTAL_PAIRS;
+    timeEl.textContent = '00:00';
+
+    winEl.classList.add('hidden');
+
+    render();
+  }
+
+  /* =========================================================
+     九、事件綁定與啟動
+     ========================================================= */
+
+  function replay() {
+    resetGame();
+    boardEl.firstElementChild.focus();
+  }
+  restartEl.addEventListener('click', resetGame);
+  playAgain.addEventListener('click', replay);
+  $('sound').addEventListener('click', function () {
+    soundOn = !soundOn;
+    save('sound', soundOn);
+    showSound();
+    play([660], 0);
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (winEl.classList.contains('hidden')) return;
+    if (e.key === 'Escape') replay();
+    if (e.key === 'Tab') { e.preventDefault(); playAgain.focus(); }
+  });
+
+  boardEl.addEventListener('keydown', function (e) {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = boardEl.children[Number(e.target.dataset.index) + step];
+    if (next) next.focus();
+  });
+
+  const decor = document.querySelector('.decor');
+  ['🐾', '★', '○', '🐾', '○', '★', '🐾', '○'].forEach(function (mark, i) {
+    const el = document.createElement('span');
+    el.textContent = mark;
+    el.style.cssText = 'left:' + (i % 2 ? 86 - i : 3 + i) + '%;top:' + (5 + i * 12) + '%;font-size:' + (20 + i % 3 * 10) + 'px;animation-delay:-' + i + 's';
+    decor.appendChild(el);
+  });
+
+  showSound();
+  showBest(best);
+  resetGame();
+})();
+</script>
+</body>
+</html>
