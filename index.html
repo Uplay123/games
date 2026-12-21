@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>直播電視</title>
+    <style>
+        :root { 
+            --bg: #0f0f0f; 
+            --panel: #1e1e1e; 
+            --accent: #ff0000; 
+            --text: #e0e0e0; 
+            --success: #28a745; 
+            --sidebar-width: 360px;
+        }
+
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+            background: var(--bg); 
+            color: var(--text); 
+            margin: 0; 
+            display: flex;
+            flex-direction: row;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .main { 
+            flex: 1; 
+            display: flex; 
+            flex-direction: column; 
+            background: #000;
+            order: 1;
+        }
+
+        .sidebar { 
+            width: var(--sidebar-width); 
+            background: var(--panel); 
+            display: flex; 
+            flex-direction: column; 
+            border-left: 1px solid #333;
+            flex-shrink: 0;
+            order: 2;
+        }
+
+        .sidebar-header { 
+            padding: 18px 20px; 
+            border-bottom: 1px solid #333; 
+            font-weight: bold;
+            font-size: 1.1em;
+            letter-spacing: 1px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .keyboard-hint {
+            font-size: 10px;
+            color: #666;
+            font-weight: normal;
+        }
+
+        .channel-list { 
+            flex: 1; 
+            overflow-y: auto; 
+            -webkit-overflow-scrolling: touch; 
+            scroll-behavior: smooth;
+        }
+
+        .channel-item { 
+            padding: 10px 15px; 
+            border-bottom: 1px solid #2a2a2a; 
+            cursor: pointer; 
+            display: flex; 
+            align-items: center; 
+            transition: background 0.2s;
+            outline: none;
+            gap: 12px;
+        }
+        .channel-item:hover { background: #2a2a2a; }
+        .channel-item.active { background: #333; border-left: 4px solid var(--accent); color: white; }
+
+        .thumb-container {
+            width: 80px;
+            aspect-ratio: 16 / 9;
+            background: #000;
+            border-radius: 4px;
+            overflow: hidden;
+            flex-shrink: 0;
+            position: relative;
+        }
+        .thumb-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .dot { 
+            position: absolute;
+            bottom: 4px;
+            right: 4px;
+            width: 8px; 
+            height: 8px; 
+            border-radius: 50%; 
+            background: #444; 
+            border: 1px solid rgba(0,0,0,0.5);
+        }
+        .dot.online { background: var(--success); box-shadow: 0 0 8px var(--success); }
+
+        .name {
+            font-size: 14px;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .video-container { 
+            width: 100%; 
+            aspect-ratio: 16 / 9; 
+            position: relative;
+            background: #000;
+        }
+
+        #player, .video-container iframe { 
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%; 
+            border: none;
+        }
+
+        .embed-fallback {
+            position: absolute;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            padding: 20px;
+            text-align: center;
+            background: #121212;
+            z-index: 5;
+        }
+        .embed-fallback.show { display: flex; }
+        .embed-fallback a {
+            padding: 10px 18px;
+            border-radius: 6px;
+            background: var(--accent);
+            color: #fff;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .current-info { 
+            padding: 15px 20px; 
+            font-size: 14px; 
+            color: #888;
+            background: #151515;
+            border-bottom: 1px solid #222;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        #cur-name { color: #fff; margin-left: 5px; font-weight: bold; }
+        #watch-external { color: #ff6b6b; text-decoration: none; font-size: 13px; }
+        #watch-external:hover { text-decoration: underline; }
+
+        @media (max-width: 768px) {
+            body { flex-direction: column; overflow-y: auto; }
+            .main { position: sticky; top: 0; z-index: 100; flex: none; order: 1; }
+            .sidebar { width: 100%; flex: none; height: auto; border-left: none; border-right: none; order: 2; }
+            .channel-list { overflow-y: visible; height: auto; }
+            .thumb-container { width: 100px; }
+            .keyboard-hint { display: none; }
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+<main class="main">
+    <section class="video-container" id="videoContainer">
+        <div id="player"></div>
+        <div class="embed-fallback" id="embedFallback">
+            <div id="fallbackMsg">此頻道可能限制嵌入播放（錯誤 153）或直播已更換網址。</div>
+            <a id="fallbackLink" href="#" target="_blank" rel="noopener noreferrer">前往 YouTube 觀看</a>
+        </div>
+    </section>
+    <div class="current-info">
+        <div>現正播放：<span id="cur-name">載入中...</span></div>
+        <a id="watch-external" href="#" target="_blank" rel="noopener noreferrer">在 YouTube 開啟 ↗</a>
+    </div>
+</main>
+
+<aside class="sidebar">
+    <header class="sidebar-header">
+        <span>直播頻道</span>
+        <span class="keyboard-hint">使用方向鍵 ↑ ↓ 切換</span>
+    </header>
+    <nav class="channel-list" id="channelList" aria-label="頻道清單"></nav>
+</aside>
+
+<script>
+    const PLAYLIST = [
+        { "number": 9, "name": "中視新聞", "videoId": "TCnaIE_SAtM" },
+        { "number": 11, "name": "華視新聞", "videoId": "wM0g8EoUZ_E" },
+        { "number": 13, "name": "公視", "videoId": "C6gYqSHLRw4" },
+        { "number": 14, "name": "公視台語台", "videoId": "6KlRR_DGhmI" },
+        { "number": 15, "name": "大愛一臺", "videoId": "oV_i3Hsl_zg" },
+        { "number": 16, "name": "大愛二臺", "videoId": "OKvWtVoDR8I" },
+        { "number": 20, "name": "非凡大探索 台北美食", "videoId": "xyCB4q1wM_o" },
+        { "number": 21, "name": "非凡大探索 台中美食", "videoId": "Xz5nXSzKQLI" },
+        { "number": 22, "name": "非凡大探索 高雄美食", "videoId": "yInGNjLYFjI" },
+        { "number": 23, "name": "@ctvchinatv", "videoId": "5H0bJf3gcH8" },
+        { "number": 29, "name": "@SETdrama", "videoId": "DKMaphEBoYo" },
+        { "number": 30, "name": "@cts_drama", "videoId": "o8zhfqIIpj4" },
+        { "number": 31, "name": "China Zone 剧乐部", "videoId": "82A25qGKOhs" },
+        { "number": 32, "name": "@CCTVDrama", "videoId": "XCaNQ7RFL48" },
+        { "number": 33, "name": "@tropicsanime", "videoId": "UxazZiVH1gk" },
+        { "number": 34, "name": "新哆啦A夢", "videoId": "xTYgMy0ZMuo" },
+        { "number": 35, "name": "@MuseTW", "videoId": "BDd2Itz91kY" },
+        { "number": 36, "name": "@AniOneAnime", "videoId": "102Krakp6Q8" },
+        { "number": 41, "name": "東森綜合2台", "videoId": "cimbpAZUjzw" },
+        { "number": 42, "name": "公視新聞", "videoId": "hg4nYb3jE9A" },
+        { "number": 43, "name": "寰宇新聞台灣台", "videoId": "w87VGpgd90U" },
+        { "number": 44, "name": "寰宇新聞台", "videoId": "6IquAgfvYmc" },
+        { "number": 45, "name": "東森新聞", "videoId": "V1p33hqPrUk" },
+        { "number": 46, "name": "中天新聞", "videoId": "vr3XyVCR4T0" },
+        { "number": 47, "name": "TVBS新聞台", "videoId": "m_dhMSvUCIc" },
+        { "number": 51, "name": "寰宇財經台", "videoId": "yAUQQ0DhPxI" },
+        { "number": 52, "name": "東森財經股市", "videoId": "AEBeWMM1atA" },
+        { "number": 53, "name": "東森財經新聞", "videoId": "1I2iq41Akmo" },
+        { "number": 56, "name": "TVBS財經台", "videoId": "0an9taQ7OYM" },
+        { "number": 58, "name": "非凡財經", "videoId": "eA6Aczd3FZM" },
+        { "number": 60, "name": "鳳凰衛視", "videoId": "Ry--eMIjYLQ" },
+        { "number": 61, "name": "@LiveNow24H", "videoId": "fMbq8IaIDxk" },
+        { "number": 62, "name": "新唐人亞太", "videoId": "Bhp_V7H5QoY" },
+        { "number": 70, "name": "周杰倫24H音樂時光機", "videoId": "q8hw5oKCDp4" },
+        { "number": 71, "name": "S.H.E 經典不停播", "videoId": "7v2P7HqsSI8" },
+        { "number": 72, "name": "滾石電台 ROCK Radio", "videoId": "inNs_XHIOo8" },
+        { "number": 73, "name": "2000s華語金曲電台", "videoId": "WPTL0FfSvgM" },
+        { "number": 74, "name": "90年代華語金曲", "videoId": "bcoC5o68NAY" },
+        { "number": 80, "name": "Anileap", "videoId": "-RogqxfnBdg" },
+        { "number": 90, "name": "@LofiGirl", "videoId": "4t4AQ15yj1M" }
+    ];
+
+    let mainPlayer = null;
+    let isApiLoaded = false;
+    let isApiReady = false;
+    let pendingVideoId = null;
+
+    function getYoutubeId(item) {
+        if (item.videoId) return item.videoId.trim();
+        if (item.url) {
+            try {
+                return new URL(item.url).searchParams.get('v') || '';
+            } catch (e) {
+                return '';
+            }
+        }
+        return '';
+    }
+
+    function getWatchUrl(vid) {
+        return vid.startsWith('@')
+            ? `https://www.youtube.com/${encodeURI(vid)}/live`
+            : `https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`;
+    }
+
+    function setFallbackVisible(show, codeText = '') {
+        const box = document.getElementById('embedFallback');
+        const msg = document.getElementById('fallbackMsg');
+        msg.textContent = codeText
+            ? `播放器回報錯誤 ${codeText}：此頻道可能限制嵌入播放或直播已更換網址。`
+            : '此頻道可能限制嵌入播放（錯誤 153）或直播已更換網址。';
+        box.classList.toggle('show', show);
+    }
+
+    function loadYouTubeAPI() {
+        if (isApiReady || isApiLoaded) return;
+        isApiLoaded = true;
+        const tag = document.createElement('script');
+        tag.src = 'https://www.youtube.com/iframe_api';
+        const firstScriptTag = document.getElementsByTagName('script')[0];
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+    }
+
+    window.onYouTubeIframeAPIReady = function() {
+        isApiReady = true;
+        if (pendingVideoId) {
+            createYTPlayer(pendingVideoId);
+            pendingVideoId = null;
+        }
+    };
+
+    function ensurePlayerSlot() {
+        const container = document.getElementById('videoContainer');
+        let slot = document.getElementById('player');
+        if (!slot || slot.tagName === 'IFRAME') {
+            if (slot) slot.remove();
+            slot = document.createElement('div');
+            slot.id = 'player';
+            container.insertBefore(slot, document.getElementById('embedFallback'));
+        }
+        return slot;
+    }
+
+    function createYTPlayer(vid) {
+        ensurePlayerSlot();
+        const origin = window.location.origin && window.location.origin.startsWith('http')
+            ? window.location.origin
+            : undefined;
+
+        mainPlayer = new YT.Player('player', {
+            videoId: vid,
+            playerVars: {
+                autoplay: 1,
+                rel: 0,
+                modestbranding: 1,
+                playsinline: 1,
+                enablejsapi: 1,
+                ...(origin ? { origin } : {})
+            },
+            events: {
+                onReady: (e) => {
+                    const iframe = e.target.getIframe && e.target.getIframe();
+                    if (iframe) iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+                    e.target.playVideo();
+                },
+                onError: (e) => {
+                    setFallbackVisible(true, e.data);
+                }
+            }
+        });
+    }
+
+    function changeVideo(vid, name, element) {
+        document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+        if (element) element.classList.add('active');
+
+        document.getElementById('cur-name').textContent = name;
+        const watchUrl = getWatchUrl(vid);
+        document.getElementById('watch-external').href = watchUrl;
+        document.getElementById('fallbackLink').href = watchUrl;
+        setFallbackVisible(false);
+
+        document.querySelectorAll('.dot').forEach(dot => dot.classList.remove('online'));
+        const currentDot = element ? element.querySelector('.dot') : null;
+        if (currentDot) currentDot.classList.add('online');
+
+        const isHandle = vid.startsWith('@');
+        const container = document.getElementById('videoContainer');
+
+        if (isHandle) {
+            const oldPlayer = document.getElementById('player');
+            if (oldPlayer) oldPlayer.remove();
+            const iframe = document.createElement('iframe');
+            iframe.id = 'player';
+            iframe.src = `https://www.youtube.com/embed/${encodeURI(vid)}?autoplay=1&mute=0&rel=0&modestbranding=1&playsinline=1`;
+            iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+            iframe.allowFullscreen = true;
+            iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+            container.insertBefore(iframe, document.getElementById('embedFallback'));
+            mainPlayer = null;
+        } else if (!isApiReady) {
+            pendingVideoId = vid;
+            loadYouTubeAPI();
+        } else {
+            const playerEl = document.getElementById('player');
+            if (!mainPlayer || !playerEl || playerEl.tagName === 'IFRAME') {
+                createYTPlayer(vid);
+            } else if (mainPlayer.loadVideoById) {
+                mainPlayer.loadVideoById({
+                    videoId: vid,
+                    suggestedQuality: 'default'
+                });
+            }
+        }
+
+        if (element) element.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (window.innerWidth <= 768) window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderPlaylist(playlist) {
+        const channelListEl = document.getElementById('channelList');
+        channelListEl.innerHTML = '';
+
+        playlist.forEach((item, index) => {
+            const vid = getYoutubeId(item);
+            if (!vid) return;
+
+            const displayName = `[${item.number}] ${item.name}`;
+            const isHandle = vid.startsWith('@');
+            const thumbUrl = isHandle
+                ? `https://ui-avatars.com/api/?name=${encodeURIComponent(item.name)}&background=333&color=fff&size=128`
+                : `https://img.youtube.com/vi/${encodeURIComponent(vid)}/mqdefault.jpg`;
+
+            const div = document.createElement('div');
+            div.className = 'channel-item' + (index === 0 ? ' active' : '');
+            div.dataset.vid = vid;
+            div.dataset.name = displayName;
+            div.setAttribute('role', 'button');
+            div.setAttribute('tabindex', '0');
+
+            div.innerHTML = `
+                <div class="thumb-container">
+                    <img src="${thumbUrl}" alt="" loading="lazy">
+                    <span class="dot ${index === 0 ? 'online' : ''}"></span>
+                </div>
+                <span class="name"></span>
+            `;
+            div.querySelector('img').alt = item.name;
+            div.querySelector('.name').textContent = displayName;
+            div.addEventListener('click', () => changeVideo(vid, displayName, div));
+            channelListEl.appendChild(div);
+        });
+
+        const firstItemEl = channelListEl.querySelector('.channel-item');
+        if (firstItemEl) {
+            changeVideo(firstItemEl.dataset.vid, firstItemEl.dataset.name, firstItemEl);
+        }
+    }
+
+    document.addEventListener('keydown', function(e) {
+        if (window.innerWidth <= 768) return;
+        const activeItem = document.querySelector('.channel-item.active');
+        if (!activeItem) return;
+
+        let targetItem = null;
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            targetItem = activeItem.nextElementSibling;
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            targetItem = activeItem.previousElementSibling;
+        }
+
+        if (targetItem && targetItem.classList.contains('channel-item')) {
+            changeVideo(targetItem.dataset.vid, targetItem.dataset.name, targetItem);
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', () => renderPlaylist(PLAYLIST));
+</script>
+
+</body>
+</html>
