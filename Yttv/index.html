@@ -165,8 +165,33 @@
             flex-wrap: wrap;
         }
         #cur-name { color: #fff; margin-left: 5px; font-weight: bold; }
-        #watch-external { color: #ff6b6b; text-decoration: none; font-size: 13px; }
-        #watch-external:hover { text-decoration: underline; }
+
+        .channel-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .ctrl-btn {
+            background: #2a2a2a;
+            color: var(--text);
+            border: 1px solid #444;
+            border-radius: 4px;
+            padding: 6px 14px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: background 0.2s, border-color 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+        }
+        .ctrl-btn:hover {
+            background: #3a3a3a;
+            border-color: #666;
+        }
+        .ctrl-btn:active {
+            background: #444;
+        }
 
         @media (max-width: 768px) {
             body { flex-direction: column; overflow-y: auto; }
@@ -193,7 +218,16 @@
     </section>
     <div class="current-info">
         <div>現正播放：<span id="cur-name">載入中...</span></div>
-        <a id="watch-external" href="#" target="_blank" rel="noopener noreferrer">在 YouTube 開啟 ↗</a>
+        <div class="channel-controls">
+            <button type="button" class="ctrl-btn" id="prevChannelBtn" aria-label="上一台">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                <span>上</span>
+            </button>
+            <button type="button" class="ctrl-btn" id="nextChannelBtn" aria-label="下一台">
+                <span>下</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+        </div>
     </div>
 </main>
 
@@ -345,7 +379,6 @@
 
         document.getElementById('cur-name').textContent = name;
         const watchUrl = getWatchUrl(vid);
-        document.getElementById('watch-external').href = watchUrl;
         document.getElementById('fallbackLink').href = watchUrl;
         setFallbackVisible(false);
 
@@ -384,6 +417,19 @@
 
         if (element) element.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         if (window.innerWidth <= 768) window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function switchChannel(direction) {
+        const activeItem = document.querySelector('.channel-item.active');
+        if (!activeItem) return;
+
+        let targetItem = direction === 'prev'
+            ? activeItem.previousElementSibling
+            : activeItem.nextElementSibling;
+
+        if (targetItem && targetItem.classList.contains('channel-item')) {
+            changeVideo(targetItem.dataset.vid, targetItem.dataset.name, targetItem);
+        }
     }
 
     function renderPlaylist(playlist) {
@@ -428,24 +474,20 @@
 
     document.addEventListener('keydown', function(e) {
         if (window.innerWidth <= 768) return;
-        const activeItem = document.querySelector('.channel-item.active');
-        if (!activeItem) return;
-
-        let targetItem = null;
         if (e.key === 'ArrowDown') {
             e.preventDefault();
-            targetItem = activeItem.nextElementSibling;
+            switchChannel('next');
         } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            targetItem = activeItem.previousElementSibling;
-        }
-
-        if (targetItem && targetItem.classList.contains('channel-item')) {
-            changeVideo(targetItem.dataset.vid, targetItem.dataset.name, targetItem);
+            switchChannel('prev');
         }
     });
 
-    document.addEventListener('DOMContentLoaded', () => renderPlaylist(PLAYLIST));
+    document.addEventListener('DOMContentLoaded', () => {
+        renderPlaylist(PLAYLIST);
+        document.getElementById('prevChannelBtn').addEventListener('click', () => switchChannel('prev'));
+        document.getElementById('nextChannelBtn').addEventListener('click', () => switchChannel('next'));
+    });
 </script>
 
 </body>
