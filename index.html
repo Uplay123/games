@@ -1,0 +1,1647 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Bubble Shooter 射擊三消</title>
+<style>
+  /* iOS 捷徑防下拉關閉規範 */
+  html, body {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    background-color: #1E1B3A;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #game-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: calc(100dvh * 3 / 4);
+    max-height: calc(100vw * 16 / 9);
+    background-color: #CBC8F5;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(34, 30, 68, 0.78);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    z-index: 20;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    padding: 20px;
+    box-sizing: border-box;
+    text-align: center;
+  }
+
+  .overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .overlay h2 {
+    margin: 0 0 10px 0;
+    font-size: 2rem;
+    letter-spacing: 2px;
+    text-shadow: 0 3px 10px rgba(0,0,0,0.4);
+  }
+
+  .overlay p {
+    margin: 0 0 20px 0;
+    font-size: 1.1rem;
+    color: #E0DEFA;
+  }
+
+  .btn {
+    background: linear-gradient(135deg, #7C5CE6, #5A3DC8);
+    color: #fff;
+    border: 2px solid rgba(255,255,255,0.4);
+    border-radius: 999px;
+    padding: 12px 28px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin: 7px 0;
+    min-width: 210px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.3);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .btn:active { transform: scale(0.96); }
+
+  .btn-secondary {
+    background: rgba(255,255,255,0.18);
+    border-color: rgba(255,255,255,0.35);
+  }
+
+  #hud-controls {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .circle-btn {
+    pointer-events: auto;
+    position: absolute;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(52, 41, 120, 0.35);
+    touch-action: manipulation;
+    transition: transform 0.1s ease, background 0.15s ease, opacity 0.15s ease;
+  }
+
+  .circle-btn:active { transform: scale(0.92); }
+
+  #menu-btn {
+    background: linear-gradient(145deg, #7B61FF, #5D42E6);
+    border: 2px solid rgba(255,255,255,0.55);
+  }
+
+  #aim-hud-btn {
+    background: rgba(93, 66, 230, 0.52);
+    border: 2px solid rgba(255,255,255,0.45);
+    color: #fff;
+    font-size: 16px;
+    opacity: 0.78;
+  }
+
+  #aim-hud-btn.active {
+    background: rgba(124, 92, 230, 0.95);
+    border-color: rgba(255,255,255,0.85);
+    opacity: 1;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 右下角選單按鈕 & 瞄準輔助線按鈕（位於選單按鈕上方） -->
+  <div id="hud-controls">
+    <button id="aim-hud-btn" class="circle-btn" aria-label="瞄準輔助線開關" title="瞄準輔助線開關">🎯</button>
+    <button id="menu-btn" class="circle-btn" aria-label="選單" title="暫停與設定">
+      <svg width="50%" height="50%" viewBox="0 0 24 24" fill="white">
+        <circle cx="5" cy="12" r="2.4"/>
+        <circle cx="12" cy="12" r="2.4"/>
+        <circle cx="19" cy="12" r="2.4"/>
+      </svg>
+    </button>
+  </div>
+
+  <div id="pause-overlay" class="overlay">
+    <h2>遊戲暫停</h2>
+    <p id="pause-score">目前分數：0</p>
+    <button id="resume-btn" class="btn">繼續遊戲</button>
+    <button id="aim-toggle-btn" class="btn btn-secondary">瞄準輔助線：關閉</button>
+    <button id="sound-toggle-overlay-btn" class="btn btn-secondary">音效：開啟</button>
+    <button id="restart-btn" class="btn btn-secondary">重新開始</button>
+  </div>
+
+  <div id="gameover-overlay" class="overlay">
+    <h2 id="gameover-title">遊戲結束</h2>
+    <p id="gameover-score">最終分數：0</p>
+    <button id="retry-btn" class="btn">再玩一次</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================
+  // 1. iOS 防下拉關閉與全域觸控阻斷
+  // =========================================================
+  window.addEventListener('touchmove', (e) => {
+    if (!e.target.closest('button')) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  // =========================================================
+  // 2. Web Audio API 即時音效合成引擎
+  // =========================================================
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.enabled = true;
+    }
+
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+
+    playShoot() {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(560, now + 0.08);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    }
+
+    playBounce() {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.05);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.055);
+    }
+
+    playSnap() {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(110, now + 0.06);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.065);
+    }
+
+    playPop(comboCount = 3) {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const baseFreq = Math.min(720, 360 + comboCount * 35);
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.9, now + 0.11);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+
+    /** 連擊音效：連續上行琶音 */
+    playCombo(streak) {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const base = 520 + Math.min(streak, 8) * 40;
+      [0, 0.06, 0.12].forEach((t, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(base * Math.pow(1.26, i), now + t);
+        gain.gain.setValueAtTime(0.14, now + t);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + t + 0.14);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now + t);
+        osc.stop(now + t + 0.16);
+      });
+    }
+
+    playDrop() {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(180, now + 0.18);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    }
+
+    playMiss() {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(150, now + 0.1);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    }
+
+    playPushDown() {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      [260, 210, 170].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.07);
+        gain.gain.setValueAtTime(0.16, now + i * 0.07);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.12);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now + i * 0.07);
+        osc.stop(now + i * 0.07 + 0.12);
+      });
+    }
+
+    playGameOver() {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      [300, 230, 160].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now + i * 0.11);
+        gain.gain.setValueAtTime(0.12, now + i * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.16);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now + i * 0.11);
+        osc.stop(now + i * 0.11 + 0.16);
+      });
+    }
+
+    /** 過關成功音效：明亮上行琶音 */
+    playWin() {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      [523, 659, 784, 1047].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.1);
+        gain.gain.setValueAtTime(0.16, now + i * 0.1);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.24);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now + i * 0.1);
+        osc.stop(now + i * 0.1 + 0.26);
+      });
+    }
+  }
+
+  const sfx = new SoundEngine();
+
+  // =========================================================
+  // 3. 遊戲常數與 6 色高光立體泡泡定義
+  //    （原青綠色已改為暗灰色，避免與其他顏色混淆）
+  // =========================================================
+  const COLS = 15;
+  const INITIAL_ROWS = 9;
+  const MAX_ROWS = 28;
+  const MAX_LIVES = 5;
+  const SQRT3_2 = Math.sqrt(3) / 2;
+
+  const BUBBLE_COLORS = [
+    { name: 'yellowOrange', base: '#FFAE00', light: '#FFE47A', dark: '#C86D00', rim: '#FFB829' },
+    { name: 'skyBlue',      base: '#24B4FF', light: '#9CE3FF', dark: '#0068B8', rim: '#48C4FF' },
+    { name: 'brightGreen',  base: '#3BD936', light: '#B0FF9E', dark: '#148712', rim: '#5EEA59' },
+    // 暗灰色球
+    { name: 'darkGray',     base: '#5A6068', light: '#8E96A0', dark: '#2E333A', rim: '#727A84' },
+    { name: 'purple',       base: '#9B4DFF', light: '#DDBBFF', dark: '#5414A8', rim: '#B070FF' },
+    { name: 'redOrange',    base: '#FF4B2B', light: '#FFA891', dark: '#B51A00', rim: '#FF6B52' }
+  ];
+
+  // =========================================================
+  // 4. DOM 元素與狀態變數
+  // =========================================================
+  const wrapper = document.getElementById('game-wrapper');
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const menuBtn = document.getElementById('menu-btn');
+  const aimHudBtn = document.getElementById('aim-hud-btn');
+  const pauseOverlay = document.getElementById('pause-overlay');
+  const pauseScoreText = document.getElementById('pause-score');
+  const resumeBtn = document.getElementById('resume-btn');
+  const aimToggleBtn = document.getElementById('aim-toggle-btn');
+  const soundToggleOverlayBtn = document.getElementById('sound-toggle-overlay-btn');
+  const restartBtn = document.getElementById('restart-btn');
+
+  const gameoverOverlay = document.getElementById('gameover-overlay');
+  const gameoverTitle = document.getElementById('gameover-title');
+  const gameoverScoreText = document.getElementById('gameover-score');
+  const retryBtn = document.getElementById('retry-btn');
+
+  let width = 360;
+  let height = 640;
+  let dpr = 1;
+
+  let bubbleDiameter = width / COLS;
+  let R = bubbleDiameter / 2;
+  let rowHeight = bubbleDiameter * SQRT3_2;
+  let topOffset = 0;
+  let dangerLineY = 0;
+  let shooterX = 0;
+  let shooterY = 0;
+  let nextBubbleY = 0;
+
+  let gameState = 'READY';
+  let score = 0;
+  let lives = MAX_LIVES;
+  let showAimGuide = false;
+  let rowParityOffset = 0;
+
+  let grid = [];
+  let currentColor = 0;
+  let nextColor = 1;
+  let flyingBubble = null;
+
+  // 特效狀態
+  let fallingBubbles = [];
+  let particles = [];
+  let floatingTexts = [];
+  let poppingBubbles = [];
+  let shockwaves = [];
+  let backgroundBubbles = [];
+  let shakeMag = 0;
+  let shakeX = 0;
+  let shakeY = 0;
+  let time = 0;
+  let comboStreak = 0;
+
+  let aimAngle = -Math.PI / 2;
+  let isAiming = false;
+  let activeTouchId = null;
+  const keys = { left: false, right: false };
+
+  // =========================================================
+  // 5. 六角網格座標轉換系統
+  // =========================================================
+  function isOddRow(row) {
+    return ((row + rowParityOffset) % 2) === 1;
+  }
+
+  function getColsInRow(row) {
+    return isOddRow(row) ? COLS - 1 : COLS;
+  }
+
+  function gridToPixel(row, col) {
+    const oddRowOffset = isOddRow(row) ? R : 0;
+    const x = R + col * bubbleDiameter + oddRowOffset;
+    const y = topOffset + R + row * rowHeight;
+    return { x, y };
+  }
+
+  function isValidCell(row, col) {
+    if (row < 0 || row >= MAX_ROWS) return false;
+    const maxCol = getColsInRow(row);
+    return col >= 0 && col < maxCol;
+  }
+
+  function getNeighbors(row, col) {
+    const odd = isOddRow(row);
+    const dirs = odd
+      ? [[0, -1], [0, 1], [-1, 0], [-1, 1], [1, 0], [1, 1]]
+      : [[0, -1], [0, 1], [-1, -1], [-1, 0], [1, -1], [1, 0]];
+    const result = [];
+    for (const [dr, dc] of dirs) {
+      const nr = row + dr;
+      const nc = col + dc;
+      if (isValidCell(nr, nc)) result.push({ row: nr, col: nc });
+    }
+    return result;
+  }
+
+  function pixelToNearestGrid(x, y) {
+    const approxRow = Math.round((y - topOffset - R) / rowHeight);
+    const row = Math.max(0, Math.min(MAX_ROWS - 1, approxRow));
+    const oddRowOffset = isOddRow(row) ? R : 0;
+    const maxCol = getColsInRow(row);
+    const approxCol = Math.round((x - R - oddRowOffset) / bubbleDiameter);
+    const col = Math.max(0, Math.min(maxCol - 1, approxCol));
+    return { row, col };
+  }
+
+  // =========================================================
+  // 6. 視窗縮放與 DPR 適應
+  // =========================================================
+  function resize() {
+    const rect = wrapper.getBoundingClientRect();
+    width = rect.width;
+    height = rect.height;
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    bubbleDiameter = width / COLS;
+    R = bubbleDiameter / 2;
+    rowHeight = bubbleDiameter * SQRT3_2;
+    topOffset = R * 0.6;
+
+    shooterX = width / 2;
+    nextBubbleY = height - R * 2.1;
+    shooterY = nextBubbleY - bubbleDiameter * 1.18;
+    dangerLineY = shooterY - bubbleDiameter * 1.25;
+
+    // 右下角選單按鈕
+    const menuSize = Math.max(38, Math.min(54, width * 0.125));
+    const margin = Math.max(10, width * 0.032);
+    menuBtn.style.width = `${menuSize}px`;
+    menuBtn.style.height = `${menuSize}px`;
+    menuBtn.style.right = `${margin}px`;
+    menuBtn.style.bottom = `${margin}px`;
+
+    // 瞄準輔助線按鈕（位於選單按鈕上方）
+    const aimSize = menuSize * 0.78;
+    const aimRight = margin + (menuSize - aimSize) / 2;
+    const aimBottom = margin + menuSize + 10;
+    aimHudBtn.style.width = `${aimSize}px`;
+    aimHudBtn.style.height = `${aimSize}px`;
+    aimHudBtn.style.right = `${aimRight}px`;
+    aimHudBtn.style.bottom = `${aimBottom}px`;
+    aimHudBtn.style.fontSize = `${Math.round(aimSize * 0.48)}px`;
+
+    initBackground();
+  }
+
+  window.addEventListener('resize', resize);
+
+  // =========================================================
+  // 7. 背景漂浮光斑
+  // =========================================================
+  function initBackground() {
+    backgroundBubbles = [];
+    const count = Math.max(9, Math.round(width / 26));
+    for (let i = 0; i < count; i++) {
+      backgroundBubbles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: 14 + Math.random() * Math.min(width, height) * 0.13,
+        speed: 5 + Math.random() * 15,
+        alpha: 0.055 + Math.random() * 0.1,
+        hue: 200 + Math.random() * 120,
+        wobble: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  // =========================================================
+  // 8. 遊戲初始化與「下降一行」機制
+  // =========================================================
+  function createEmptyGrid() {
+    const g = [];
+    for (let r = 0; r < MAX_ROWS; r++) {
+      g.push(new Array(getColsInRow(r)).fill(-1));
+    }
+    return g;
+  }
+
+  function fillInitialRows() {
+    rowParityOffset = 0;
+    grid = createEmptyGrid();
+    for (let r = 0; r < INITIAL_ROWS; r++) {
+      const maxCol = getColsInRow(r);
+      for (let c = 0; c < maxCol; c++) {
+        grid[r][c] = Math.floor(Math.random() * BUBBLE_COLORS.length);
+      }
+    }
+  }
+
+  /** 取得指定棋盤中仍存在的顏色集合 */
+  function getAvailableColorsFromGrid(g) {
+    const set = new Set();
+    for (let r = 0; r < MAX_ROWS; r++) {
+      for (let c = 0; c < g[r].length; c++) {
+        if (g[r][c] !== -1) set.add(g[r][c]);
+      }
+    }
+    return set.size > 0
+      ? Array.from(set)
+      : BUBBLE_COLORS.map((_, i) => i);
+  }
+
+  function getAvailableColors() {
+    return getAvailableColorsFromGrid(grid);
+  }
+
+  function randomAvailableColor() {
+    const colors = getAvailableColors();
+    return colors[Math.floor(Math.random() * colors.length)];
+  }
+
+  function pushGridDownOneRow() {
+    rowParityOffset = (rowParityOffset + 1) % 2;
+    const newGrid = createEmptyGrid();
+
+    for (let r = MAX_ROWS - 2; r >= 0; r--) {
+      const oldRow = grid[r];
+      for (let c = 0; c < oldRow.length && c < newGrid[r + 1].length; c++) {
+        newGrid[r + 1][c] = oldRow[c];
+      }
+    }
+
+    // ── 新生成的一行只使用「目前場上仍存在的顏色」 ──
+    const palette = getAvailableColorsFromGrid(newGrid);
+    for (let c = 0; c < newGrid[0].length; c++) {
+      newGrid[0][c] = palette[Math.floor(Math.random() * palette.length)];
+    }
+
+    grid = newGrid;
+    lives = MAX_LIVES;
+    sfx.playPushDown();
+    addShake(9); // 已停用畫面晃動，此呼叫不產生效果
+    spawnFloatingText(width / 2, height * 0.48, '下降一行！', '#FF8A80');
+  }
+
+  function initGame() {
+    score = 0;
+    lives = MAX_LIVES;
+    flyingBubble = null;
+    fallingBubbles = [];
+    particles = [];
+    floatingTexts = [];
+    poppingBubbles = [];
+    shockwaves = [];
+    shakeMag = 0;
+    shakeX = 0;
+    shakeY = 0;
+    comboStreak = 0;
+    aimAngle = -Math.PI / 2;
+    isAiming = false;
+    activeTouchId = null;
+
+    fillInitialRows();
+    currentColor = randomAvailableColor();
+    nextColor = randomAvailableColor();
+
+    gameState = 'READY';
+    pauseOverlay.classList.remove('active');
+    gameoverOverlay.classList.remove('active');
+  }
+
+  // =========================================================
+  // 9. 特效輔助函式
+  // =========================================================
+  function easeOutBack(x) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  }
+
+  function addShake(mag) {
+    // 已停用畫面晃動：不再累積震動值
+    shakeMag = 0;
+    shakeX = 0;
+    shakeY = 0;
+  }
+
+  function spawnFloatingText(x, y, text, color) {
+    floatingTexts.push({
+      x, y, text, color,
+      life: 0.95,
+      maxLife: 0.95
+    });
+  }
+
+  function spawnPopParticles(x, y, colorIndex) {
+    const c = BUBBLE_COLORS[colorIndex];
+    const light = c ? c.light : '#ffffff';
+    const base = c ? c.base : '#ffffff';
+    const count = 7;
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.6;
+      const spd = 90 + Math.random() * 200;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0.38 + Math.random() * 0.28,
+        maxLife: 0.66,
+        r: R * (0.12 + Math.random() * 0.2),
+        color: Math.random() < 0.55 ? light : base
+      });
+    }
+    shockwaves.push({
+      x, y,
+      r: R * 0.7,
+      maxR: R * 2.4,
+      life: 0.34,
+      maxLife: 0.34,
+      color: light
+    });
+  }
+
+  // =========================================================
+  // 10. 繪製高光立體感泡泡與 UI 元素
+  // =========================================================
+  function drawBubble(x, y, radius, colorIndex, alpha = 1) {
+    const c = BUBBLE_COLORS[colorIndex];
+    if (!c) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    ctx.beginPath();
+    ctx.arc(x, y + radius * 0.08, radius * 0.96, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(40, 30, 80, 0.22)';
+    ctx.fill();
+
+    const grad = ctx.createRadialGradient(
+      x - radius * 0.32,
+      y - radius * 0.34,
+      radius * 0.08,
+      x,
+      y,
+      radius
+    );
+    grad.addColorStop(0, c.light);
+    grad.addColorStop(0.5, c.base);
+    grad.addColorStop(0.92, c.dark);
+    grad.addColorStop(1, c.rim);
+
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.97, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.lineWidth = Math.max(1, radius * 0.07);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.ellipse(
+      x - radius * 0.34,
+      y - radius * 0.36,
+      radius * 0.26,
+      radius * 0.14,
+      -Math.PI / 4,
+      0,
+      Math.PI * 2
+    );
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(x - radius * 0.16, y - radius * 0.56, radius * 0.07, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawHeart(x, y, size) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.beginPath();
+    const topCurveHeight = size * 0.3;
+    ctx.moveTo(0, topCurveHeight);
+    ctx.bezierCurveTo(0, 0, -size / 2, 0, -size / 2, topCurveHeight);
+    ctx.bezierCurveTo(-size / 2, (size + topCurveHeight) / 2, 0, (size + topCurveHeight) / 1.35, 0, size);
+    ctx.bezierCurveTo(0, (size + topCurveHeight) / 1.35, size / 2, (size + topCurveHeight) / 2, size / 2, topCurveHeight);
+    ctx.bezierCurveTo(size / 2, 0, 0, 0, 0, topCurveHeight);
+    ctx.closePath();
+
+    const grad = ctx.createRadialGradient(-size * 0.15, size * 0.25, size * 0.05, 0, size * 0.5, size * 0.7);
+    grad.addColorStop(0, '#FF7B8E');
+    grad.addColorStop(0.55, '#F02E4C');
+    grad.addColorStop(1, '#B30E2A');
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBackground() {
+    const bg = ctx.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, '#EAE7FF');
+    bg.addColorStop(0.5, '#CFCBF6');
+    bg.addColorStop(1, '#AEA8EA');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    for (const b of backgroundBubbles) {
+      const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
+      g.addColorStop(0, `hsla(${b.hue}, 92%, 80%, ${b.alpha})`);
+      g.addColorStop(1, `hsla(${b.hue}, 92%, 72%, 0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawAimGuide() {
+    if (!showAimGuide || gameState !== 'READY') return;
+
+    const dx0 = Math.cos(aimAngle);
+    const dy0 = Math.sin(aimAngle);
+    if (dy0 >= -0.08) return;
+
+    ctx.save();
+    ctx.setLineDash([7, 9]);
+    ctx.lineDashOffset = -time * 70;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.shadowColor = 'rgba(255,255,255,0.85)';
+    ctx.shadowBlur = 10;
+
+    let x = shooterX;
+    let y = shooterY;
+    let vx = dx0;
+    let vy = dy0;
+    let bounced = false;
+    const step = R * 0.35;
+    const maxSteps = 260;
+
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+
+    for (let i = 0; i < maxSteps; i++) {
+      x += vx * step;
+      y += vy * step;
+
+      if (x - R < 0) {
+        x = R;
+        if (!bounced) { vx = -vx; bounced = true; }
+        else break;
+      } else if (x + R > width) {
+        x = width - R;
+        if (!bounced) { vx = -vx; bounced = true; }
+        else break;
+      }
+
+      if (y - R <= topOffset) {
+        ctx.lineTo(x, topOffset + R);
+        y = topOffset + R;
+        break;
+      }
+
+      if (checkGridCollision(x, y)) {
+        ctx.lineTo(x, y);
+        break;
+      }
+
+      ctx.lineTo(x, y);
+    }
+
+    ctx.stroke();
+    ctx.restore();
+
+    // 落點預覽泡泡
+    ctx.save();
+    drawBubble(x, y, R * 0.9, currentColor, 0.42);
+    ctx.restore();
+  }
+
+  // =========================================================
+  // 11. 物理碰撞、吸附、BFS 消除與孤立掉落
+  // =========================================================
+  function checkGridCollision(x, y) {
+    const thresholdSq = (bubbleDiameter * 0.65) ** 2;
+    const approxRow = Math.floor((y - topOffset) / rowHeight);
+    const startR = Math.max(0, approxRow - 2);
+    const endR = Math.min(MAX_ROWS - 1, approxRow + 2);
+
+    for (let r = startR; r <= endR; r++) {
+      for (let c = 0; c < grid[r].length; c++) {
+        if (grid[r][c] === -1) continue;
+        const pos = gridToPixel(r, c);
+        const dx = x - pos.x;
+        const dy = y - pos.y;
+        if (dx * dx + dy * dy <= thresholdSq) {
+          return { row: r, col: c };
+        }
+      }
+    }
+    return null;
+  }
+
+  function snapBubbleToGrid(x, y, color, hitCell) {
+    let bestCell = null;
+    let bestDistSq = Infinity;
+
+    if (hitCell) {
+      const neighbors = getNeighbors(hitCell.row, hitCell.col);
+      for (const n of neighbors) {
+        if (grid[n.row][n.col] === -1) {
+          const pos = gridToPixel(n.row, n.col);
+          const dSq = (x - pos.x) ** 2 + (y - pos.y) ** 2;
+          if (dSq < bestDistSq) { bestDistSq = dSq; bestCell = n; }
+        }
+      }
+    }
+
+    if (!bestCell) {
+      const approx = pixelToNearestGrid(x, y);
+      const candidates = [approx, ...getNeighbors(approx.row, approx.col)];
+      for (const n of candidates) {
+        if (isValidCell(n.row, n.col) && grid[n.row][n.col] === -1) {
+          const pos = gridToPixel(n.row, n.col);
+          const dSq = (x - pos.x) ** 2 + (y - pos.y) ** 2;
+          if (dSq < bestDistSq) { bestDistSq = dSq; bestCell = n; }
+        }
+      }
+    }
+
+    if (!bestCell) {
+      for (let r = 0; r < MAX_ROWS; r++) {
+        for (let c = 0; c < grid[r].length; c++) {
+          if (grid[r][c] === -1) {
+            const pos = gridToPixel(r, c);
+            const dSq = (x - pos.x) ** 2 + (y - pos.y) ** 2;
+            if (dSq < bestDistSq) { bestDistSq = dSq; bestCell = { row: r, col: c }; }
+          }
+        }
+      }
+    }
+
+    if (!bestCell) return;
+
+    grid[bestCell.row][bestCell.col] = color;
+    sfx.playSnap();
+
+    const matched = findSameColorCluster(bestCell.row, bestCell.col, color);
+
+    if (matched.length >= 3) {
+      // ── 連擊計算 ──
+      comboStreak++;
+      const mult = comboStreak >= 2
+        ? Math.min(4, 1 + (comboStreak - 1) * 0.5)
+        : 1;
+
+      for (const cell of matched) {
+        const pos = gridToPixel(cell.row, cell.col);
+        const ci = grid[cell.row][cell.col];
+        poppingBubbles.push({
+          x: pos.x, y: pos.y,
+          color: ci,
+          t: 0,
+          dur: 0.3
+        });
+        spawnPopParticles(pos.x, pos.y, ci);
+        grid[cell.row][cell.col] = -1;
+      }
+
+      const baseGain = matched.length * 10;
+      const gained = Math.round(baseGain * mult);
+      score += gained;
+
+      addShake(Math.min(11, 2.5 + matched.length * 1.1)); // 已停用
+
+      const centerPos = gridToPixel(bestCell.row, bestCell.col);
+      spawnFloatingText(centerPos.x, centerPos.y, `+${gained}`, '#FFF176');
+      if (comboStreak >= 2) {
+        spawnFloatingText(width / 2, height * 0.3, `連擊 x${comboStreak}!`, '#FFD54F');
+        sfx.playCombo(comboStreak);
+      }
+      sfx.playPop(matched.length);
+
+      const droppedCount = dropFloatingBubbles();
+      if (droppedCount > 0) {
+        const dropBonus = droppedCount * 15;
+        score += dropBonus;
+        spawnFloatingText(width / 2, height * 0.42, `掉落 +${dropBonus}`, '#80DEEA');
+        sfx.playDrop();
+      }
+    } else {
+      comboStreak = 0;
+      lives--;
+      addShake(5); // 已停用
+      if (lives <= 0) {
+        pushGridDownOneRow();
+      } else {
+        sfx.playMiss();
+      }
+    }
+
+    // ── 全部顏色球消除 → 過關成功 ──
+    if (countRemainingBubbles() === 0) {
+      score += 500;
+      comboStreak = 0;
+      spawnFloatingText(width / 2, height * 0.35, '全部消除 +500!', '#FFE082');
+      addShake(10); // 已停用
+      triggerLevelClear();
+      return;
+    }
+
+    if (checkDangerLineViolation()) {
+      triggerGameOver();
+      return;
+    }
+
+    currentColor = nextColor;
+    nextColor = randomAvailableColor();
+    gameState = 'READY';
+  }
+
+  function findSameColorCluster(startRow, startCol, targetColor) {
+    const visited = new Set();
+    const queue = [{ row: startRow, col: startCol }];
+    const cluster = [];
+    visited.add(`${startRow},${startCol}`);
+
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      cluster.push(cur);
+      const neighbors = getNeighbors(cur.row, cur.col);
+      for (const n of neighbors) {
+        const key = `${n.row},${n.col}`;
+        if (!visited.has(key) && grid[n.row][n.col] === targetColor) {
+          visited.add(key);
+          queue.push(n);
+        }
+      }
+    }
+    return cluster;
+  }
+
+  function dropFloatingBubbles() {
+    const connected = new Set();
+    const queue = [];
+
+    for (let c = 0; c < grid[0].length; c++) {
+      if (grid[0][c] !== -1) {
+        connected.add(`0,${c}`);
+        queue.push({ row: 0, col: c });
+      }
+    }
+
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      const neighbors = getNeighbors(cur.row, cur.col);
+      for (const n of neighbors) {
+        const key = `${n.row},${n.col}`;
+        if (!connected.has(key) && grid[n.row][n.col] !== -1) {
+          connected.add(key);
+          queue.push(n);
+        }
+      }
+    }
+
+    let dropped = 0;
+    for (let r = 0; r < MAX_ROWS; r++) {
+      for (let c = 0; c < grid[r].length; c++) {
+        if (grid[r][c] !== -1 && !connected.has(`${r},${c}`)) {
+          const pos = gridToPixel(r, c);
+          fallingBubbles.push({
+            x: pos.x,
+            y: pos.y,
+            vx: (Math.random() - 0.5) * 150,
+            vy: -70 - Math.random() * 90,
+            color: grid[r][c],
+            trail: []
+          });
+          grid[r][c] = -1;
+          dropped++;
+        }
+      }
+    }
+    return dropped;
+  }
+
+  function countRemainingBubbles() {
+    let count = 0;
+    for (let r = 0; r < MAX_ROWS; r++) {
+      for (let c = 0; c < grid[r].length; c++) {
+        if (grid[r][c] !== -1) count++;
+      }
+    }
+    return count;
+  }
+
+  function getLowestBubbleY() {
+    let lowest = -Infinity;
+    for (let r = MAX_ROWS - 1; r >= 0; r--) {
+      for (let c = 0; c < grid[r].length; c++) {
+        if (grid[r][c] !== -1) {
+          const pos = gridToPixel(r, c);
+          if (pos.y > lowest) lowest = pos.y;
+        }
+      }
+    }
+    return lowest;
+  }
+
+  function checkDangerLineViolation() {
+    for (let r = 0; r < MAX_ROWS; r++) {
+      for (let c = 0; c < grid[r].length; c++) {
+        if (grid[r][c] !== -1) {
+          const pos = gridToPixel(r, c);
+          if (pos.y + R >= dangerLineY) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function triggerGameOver() {
+    sfx.playGameOver();
+    addShake(12); // 已停用
+    gameState = 'GAMEOVER';
+    gameoverTitle.textContent = '遊戲結束';
+    gameoverScoreText.textContent = `最終分數：${score}`;
+    gameoverOverlay.classList.add('active');
+  }
+
+  /** 全部顏色球消除 → 顯示過關成功 */
+  function triggerLevelClear() {
+    sfx.playWin();
+    gameState = 'GAMEOVER';
+    gameoverTitle.textContent = '過關成功';
+    gameoverScoreText.textContent = `最終分數：${score}`;
+    gameoverOverlay.classList.add('active');
+  }
+
+  // =========================================================
+  // 12. 發射與更新迴圈
+  // =========================================================
+  function shootBubble() {
+    if (gameState !== 'READY') return;
+    const speed = Math.max(width * 2.1, 760);
+    flyingBubble = {
+      x: shooterX,
+      y: shooterY,
+      vx: Math.cos(aimAngle) * speed,
+      vy: Math.sin(aimAngle) * speed,
+      color: currentColor,
+      bounced: false,
+      travelDist: 0
+    };
+    gameState = 'SHOOTING';
+    sfx.playShoot();
+  }
+
+  function update(dt) {
+    time += dt;
+
+    // ── 背景漂浮 ──
+    for (const b of backgroundBubbles) {
+      b.y -= b.speed * dt;
+      b.wobble += dt * 0.8;
+      b.x += Math.sin(b.wobble) * 10 * dt;
+      if (b.y + b.r < -20) {
+        b.y = height + b.r + Math.random() * 60;
+        b.x = Math.random() * width;
+      }
+    }
+
+    // ── 螢幕震動（已停用，保持為 0）──
+    shakeMag = 0;
+    shakeX = 0;
+    shakeY = 0;
+
+    // ── 破裂動畫 ──
+    for (let i = poppingBubbles.length - 1; i >= 0; i--) {
+      const b = poppingBubbles[i];
+      b.t += dt;
+      if (b.t >= b.dur) poppingBubbles.splice(i, 1);
+    }
+
+    // ── 衝擊波 ──
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const s = shockwaves[i];
+      s.life -= dt;
+      const p = Math.max(0, 1 - s.life / s.maxLife);
+      s.r = s.maxR * (1 - Math.pow(1 - p, 2));
+      if (s.life <= 0) shockwaves.splice(i, 1);
+    }
+
+    // ── 瞄準 ──
+    if (gameState === 'READY') {
+      const keySpeed = 1.6;
+      if (keys.left) aimAngle -= keySpeed * dt;
+      if (keys.right) aimAngle += keySpeed * dt;
+      aimAngle = Math.max(-Math.PI + 0.14, Math.min(-0.14, aimAngle));
+    }
+
+    // ── 飛行泡泡 ──
+    if (gameState === 'SHOOTING' && flyingBubble) {
+      const subSteps = 6;
+      const subDt = dt / subSteps;
+
+      for (let s = 0; s < subSteps; s++) {
+        flyingBubble.x += flyingBubble.vx * subDt;
+        flyingBubble.y += flyingBubble.vy * subDt;
+        flyingBubble.travelDist += Math.hypot(flyingBubble.vx * subDt, flyingBubble.vy * subDt);
+
+        if (flyingBubble.x - R < 0) {
+          flyingBubble.x = R;
+          flyingBubble.vx = Math.abs(flyingBubble.vx);
+          if (!flyingBubble.bounced) { flyingBubble.bounced = true; sfx.playBounce(); }
+        } else if (flyingBubble.x + R > width) {
+          flyingBubble.x = width - R;
+          flyingBubble.vx = -Math.abs(flyingBubble.vx);
+          if (!flyingBubble.bounced) { flyingBubble.bounced = true; sfx.playBounce(); }
+        }
+
+        if (flyingBubble.y - R <= topOffset) {
+          flyingBubble.y = topOffset + R;
+          const fb = flyingBubble;
+          flyingBubble = null;
+          snapBubbleToGrid(fb.x, fb.y, fb.color, null);
+          break;
+        }
+
+        const hit = checkGridCollision(flyingBubble.x, flyingBubble.y);
+        if (hit) {
+          const fb = flyingBubble;
+          flyingBubble = null;
+          snapBubbleToGrid(fb.x, fb.y, fb.color, hit);
+          break;
+        }
+
+        if (flyingBubble.travelDist > height * 3.5) {
+          const fb = flyingBubble;
+          flyingBubble = null;
+          snapBubbleToGrid(fb.x, fb.y, fb.color, null);
+          break;
+        }
+      }
+    }
+
+    // ── 掉落泡泡 ──
+    const gravity = height * 2.2;
+    for (let i = fallingBubbles.length - 1; i >= 0; i--) {
+      const b = fallingBubbles[i];
+      b.vy += gravity * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 7) b.trail.shift();
+      if (b.y - R > height + 60) fallingBubbles.splice(i, 1);
+    }
+
+    // ── 粒子 ──
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= (1 - 1.8 * dt);
+      p.vy *= (1 - 1.8 * dt);
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // ── 浮動文字 ──
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const t = floatingTexts[i];
+      t.life -= dt;
+      t.y -= 52 * dt;
+      if (t.life <= 0) floatingTexts.splice(i, 1);
+    }
+  }
+
+  function render() {
+    // ── 背景（不隨震動偏移）──
+    drawBackground();
+
+    ctx.save();
+    // 已停用畫面晃動：shakeX / shakeY 恆為 0
+    ctx.translate(shakeX, shakeY);
+
+    // 底部漸層
+    const baseGrad = ctx.createLinearGradient(0, dangerLineY - 10, 0, height);
+    baseGrad.addColorStop(0, 'rgba(120, 110, 210, 0)');
+    baseGrad.addColorStop(1, 'rgba(110, 100, 200, 0.32)');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, dangerLineY - 10, width, height - dangerLineY + 10);
+
+    // ── 危險區偵測 ──
+    const lowest = getLowestBubbleY();
+    let dangerLevel = 0;
+    if (lowest > -Infinity) {
+      const gap = dangerLineY - (lowest + R);
+      if (gap < R * 2.2) dangerLevel = Math.max(0, 1 - gap / (R * 2.2));
+    }
+
+    const dangerPulse = 0.5 + 0.5 * Math.sin(time * 7);
+
+    if (dangerLevel > 0) {
+      const dg = ctx.createLinearGradient(0, dangerLineY - R * 3.2, 0, dangerLineY + R);
+      dg.addColorStop(0, 'rgba(255, 60, 90, 0)');
+      dg.addColorStop(1, `rgba(255, 60, 90, ${0.08 + 0.2 * dangerLevel * dangerPulse})`);
+      ctx.fillStyle = dg;
+      ctx.fillRect(0, dangerLineY - R * 3.2, width, R * 4.2);
+    }
+
+    // 危險線
+    ctx.save();
+    ctx.setLineDash([6, 8]);
+    ctx.lineDashOffset = -time * 26;
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = `rgba(228, 58, 92, ${0.34 + 0.42 * dangerLevel + 0.18 * dangerPulse * dangerLevel})`;
+    ctx.beginPath();
+    ctx.moveTo(0, dangerLineY);
+    ctx.lineTo(width, dangerLineY);
+    ctx.stroke();
+    ctx.restore();
+
+    // ── 網格泡泡 ──
+    for (let r = 0; r < MAX_ROWS; r++) {
+      for (let c = 0; c < grid[r].length; c++) {
+        const color = grid[r][c];
+        if (color !== -1) {
+          const pos = gridToPixel(r, c);
+          drawBubble(pos.x, pos.y, R, color);
+        }
+      }
+    }
+
+    // ── 破裂動畫 ──
+    for (const b of poppingBubbles) {
+      const p = Math.min(1, b.t / b.dur);
+      const scale = 1 + 0.5 * p;
+      const alpha = 1 - p * p;
+      drawBubble(b.x, b.y, R * scale, b.color, alpha);
+    }
+
+    // ── 瞄準輔助 ──
+    drawAimGuide();
+
+    // ── 飛行泡泡 ──
+    if (flyingBubble) {
+      drawBubble(flyingBubble.x, flyingBubble.y, R, flyingBubble.color);
+    }
+
+    // ── 掉落泡泡（含殘影）──
+    for (const b of fallingBubbles) {
+      for (let i = 0; i < b.trail.length; i++) {
+        const tr = b.trail[i];
+        const a = (i / b.trail.length) * 0.28;
+        drawBubble(tr.x, tr.y, R * (0.55 + 0.35 * (i / b.trail.length)), b.color, a);
+      }
+      drawBubble(b.x, b.y, R, b.color, 0.95);
+    }
+
+    // ── 衝擊波 ──
+    for (const s of shockwaves) {
+      const p = 1 - s.life / s.maxLife;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, (1 - p) * 0.85);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = Math.max(1.4, R * 0.24 * (1 - p));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // ── 粒子 ──
+    for (const p of particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // ── 待發射泡泡（脈動光環）──
+    drawBubble(shooterX, nextBubbleY, R * 0.92, nextColor);
+
+    if (gameState !== 'SHOOTING') {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(shooterX, shooterY, R * (1.06 + pulse * 0.1), 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,255,255,${0.22 + pulse * 0.32})`;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.restore();
+      drawBubble(shooterX, shooterY, R, currentColor);
+    }
+
+    // ── 愛心生命值 ──
+    const heartSize = Math.max(18, Math.min(28, width * 0.068));
+    const heartGap = heartSize * 1.15;
+    const heartStartX = Math.max(18, width * 0.055);
+    const heartY = height - Math.max(28, width * 0.095);
+    for (let i = 0; i < lives; i++) {
+      drawHeart(heartStartX + i * heartGap, heartY - heartSize * 0.4, heartSize);
+    }
+
+    // ── 分數 ──
+    const menuSize = Math.max(38, Math.min(54, width * 0.125));
+    const margin = Math.max(10, width * 0.032);
+    const scoreX = width - margin - menuSize - 12;
+    const scoreY = height - margin - menuSize * 0.5;
+    ctx.save();
+    ctx.font = `800 ${Math.max(22, Math.round(width * 0.072))}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.strokeText(String(score), scoreX, scoreY);
+    ctx.fillStyle = '#3B2F8F';
+    ctx.fillText(String(score), scoreX, scoreY);
+    ctx.restore();
+
+    // ── 連擊標章 ──
+    if (comboStreak >= 2) {
+      const bump = 1 + 0.08 * Math.sin(time * 12);
+      ctx.save();
+      ctx.translate(width / 2, topOffset + R * 1.4);
+      ctx.scale(bump, bump);
+      ctx.font = `900 ${Math.max(18, Math.round(width * 0.062))}px -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(90, 50, 160, 0.85)';
+      ctx.strokeText(`連擊 x${comboStreak}`, 0, 0);
+      const cg = ctx.createLinearGradient(-60, -14, 60, 14);
+      cg.addColorStop(0, '#FFF59D');
+      cg.addColorStop(1, '#FFB300');
+      ctx.fillStyle = cg;
+      ctx.fillText(`連擊 x${comboStreak}`, 0, 0);
+      ctx.restore();
+    }
+
+    // ── 浮動文字 ──
+    for (const t of floatingTexts) {
+      const progress = 1 - t.life / t.maxLife;
+      const appear = Math.min(1, progress / 0.18);
+      const scale = easeOutBack(appear);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, t.life / (t.maxLife * 0.4));
+      ctx.translate(t.x, t.y);
+      ctx.scale(scale, scale);
+      ctx.font = `800 ${Math.max(16, Math.round(width * 0.05))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(30,20,60,0.7)';
+      ctx.strokeText(t.text, 0, 0);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, 0, 0);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  let lastTime = 0;
+  function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+    lastTime = timestamp;
+
+    if (gameState !== 'PAUSED') {
+      update(dt);
+    }
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // =========================================================
+  // 13. 觸控、滑鼠點擊與鍵盤控制
+  // =========================================================
+  function updateAimFromClientPos(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const dx = x - shooterX;
+    const dy = y - shooterY;
+    let angle = Math.atan2(dy, dx);
+    if (angle > 0) {
+      angle = dx >= 0 ? -0.14 : -Math.PI + 0.14;
+    } else {
+      angle = Math.max(-Math.PI + 0.14, Math.min(-0.14, angle));
+    }
+    aimAngle = angle;
+  }
+
+  window.addEventListener('touchstart', (e) => {
+    if (e.target.closest('button') || gameState !== 'READY') return;
+    sfx.init();
+    const touch = e.changedTouches[0];
+    activeTouchId = touch.identifier;
+    isAiming = true;
+    updateAimFromClientPos(touch.clientX, touch.clientY);
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!isAiming || gameState !== 'READY') return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const touch = e.changedTouches[i];
+      if (touch.identifier === activeTouchId) {
+        updateAimFromClientPos(touch.clientX, touch.clientY);
+        break;
+      }
+    }
+  }, { passive: true });
+
+  function handleTouchEnd(e) {
+    if (!isAiming) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const touch = e.changedTouches[i];
+      if (touch.identifier === activeTouchId) {
+        isAiming = false;
+        activeTouchId = null;
+        if (gameState === 'READY') shootBubble();
+        break;
+      }
+    }
+  }
+
+  window.addEventListener('touchend', handleTouchEnd, { passive: true });
+  window.addEventListener('touchcancel', () => {
+    isAiming = false;
+    activeTouchId = null;
+  }, { passive: true });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (gameState !== 'READY') return;
+    updateAimFromClientPos(e.clientX, e.clientY);
+  });
+
+  canvas.addEventListener('click', (e) => {
+    if (gameState !== 'READY' || e.target.closest('button')) return;
+    sfx.init();
+    updateAimFromClientPos(e.clientX, e.clientY);
+    shootBubble();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+    if ((e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') && gameState === 'READY') {
+      e.preventDefault();
+      shootBubble();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+  });
+
+  // =========================================================
+  // 14. 按鈕互動邏輯
+  // =========================================================
+  function toggleSound() {
+    sfx.enabled = !sfx.enabled;
+    soundToggleOverlayBtn.textContent = sfx.enabled ? '音效：開啟' : '音效：關閉';
+    if (sfx.enabled) sfx.playBounce();
+  }
+
+  function toggleAimGuide() {
+    showAimGuide = !showAimGuide;
+    aimToggleBtn.textContent = showAimGuide ? '瞄準輔助線：開啟' : '瞄準輔助線：關閉';
+    aimHudBtn.classList.toggle('active', showAimGuide);
+  }
+
+  soundToggleOverlayBtn.addEventListener('click', toggleSound);
+  aimHudBtn.addEventListener('click', toggleAimGuide);
+  aimToggleBtn.addEventListener('click', toggleAimGuide);
+
+  menuBtn.addEventListener('click', () => {
+    if (gameState === 'GAMEOVER') return;
+    if (gameState === 'PAUSED') {
+      gameState = flyingBubble ? 'SHOOTING' : 'READY';
+      pauseOverlay.classList.remove('active');
+    } else {
+      gameState = 'PAUSED';
+      pauseScoreText.textContent = `目前分數：${score}`;
+      pauseOverlay.classList.add('active');
+    }
+  });
+
+  resumeBtn.addEventListener('click', () => {
+    gameState = flyingBubble ? 'SHOOTING' : 'READY';
+    pauseOverlay.classList.remove('active');
+  });
+
+  restartBtn.addEventListener('click', initGame);
+  retryBtn.addEventListener('click', initGame);
+
+  // =========================================================
+  // 15. 啟動遊戲
+  // =========================================================
+  resize();
+  initGame();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
