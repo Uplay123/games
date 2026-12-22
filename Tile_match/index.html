@@ -82,6 +82,7 @@ html,body{
   border-radius:50%;
   border:2px solid #fff;
   background:#fff;
+  color:#766273;
   box-shadow:0 2px 0 var(--edge);
   font-size:clamp(14px,3.4vw,19px);
   line-height:1;
@@ -91,8 +92,12 @@ html,body{
   place-items:center;
   transition:transform .12s ease,opacity .12s ease;
 }
-.sfx-btn:active{transform:translateY(2px);box-shadow:none}
+.sfx-btn svg{display:block;width:64%;height:64%}
+.sfx-btn .mute{display:none}
 .sfx-btn.off{opacity:.45}
+.sfx-btn.off .wave{display:none}
+.sfx-btn.off .mute{display:block}
+.sfx-btn:active{transform:translateY(2px);box-shadow:none}
 
 /* 12 關按鈕：6 欄 × 2 列 */
 .levels{
@@ -304,14 +309,20 @@ html,body{
 
   <header class="hud">
     <div class="hud-top">
-      <span class="brand">🐾 萌萌動物連連看</span>
-      <button class="sfx-btn" id="sfxBtn" type="button" aria-label="音效開關">🔊</button>
+      <span class="brand">萌萌動物連連看</span>
+      <button class="sfx-btn" id="sfxBtn" type="button" aria-label="音效開關">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M11 5 6 9H3v6h3l5 4z"/>
+          <path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
+          <path class="mute" d="M16 9l5 6M21 9l-5 6"/>
+        </svg>
+      </button>
     </div>
     <div class="levels" id="levels" aria-label="關卡選擇"></div>
     <div class="hud-stats">
-      <span class="pill">⭐ <b id="score">0</b>/18</span>
-      <span class="pill">🧩 <b id="left">36</b></span>
-      <span class="pill" id="timePill" hidden>⏰ <b id="timeLeft">0</b>s</span>
+      <span class="pill">配對 <b id="score">0</b>/18</span>
+      <span class="pill">剩餘 <b id="left">36</b></span>
+      <span class="pill" id="timePill" hidden>時間 <b id="timeLeft">0</b>s</span>
     </div>
   </header>
 
@@ -325,9 +336,9 @@ html,body{
 
   <footer class="foot">
     <div class="actions">
-      <button class="action" id="hint" type="button">💡 提示</button>
-      <button class="action" id="restart" type="button">🔄 重玩本關</button>
-      <button class="action primary" id="next" type="button" hidden>➡️ 下一關</button>
+      <button class="action" id="hint" type="button">提示</button>
+      <button class="action" id="restart" type="button">重玩本關</button>
+      <button class="action primary" id="next" type="button" hidden>下一關</button>
     </div>
   </footer>
 
@@ -350,6 +361,15 @@ document.addEventListener("touchmove", blockTouchScroll, { passive: false });
 /* 阻止雙指縮放手勢 */
 document.addEventListener("gesturestart", e => e.preventDefault(), { passive: false });
 document.addEventListener("gesturechange", e => e.preventDefault(), { passive: false });
+
+/* ══════════════════════════════════════
+   禁止滑鼠右鍵選單
+   ══════════════════════════════════════ */
+document.addEventListener("contextmenu", function(e){
+  e.preventDefault();
+  e.stopPropagation();
+  return false;
+}, { passive: false });
 
 /* ══════════════════════════════════════
    Web Audio API 音效引擎
@@ -513,37 +533,37 @@ const LEVELS = [
   { name:"初次見面", tip:"點選兩隻相同的動物，路徑最多只能轉兩個彎喔！",
     mech:{} },
 
-  { name:"微風草原", tip:"🌬️ 小心！每 10 秒整排動物會一起向左滑動一格。",
+  { name:"微風草原", tip:"小心！每 10 秒整排動物會一起向左滑動一格。",
     mech:{ drift:{type:"row", interval:10000, dir:-1} } },
 
-  { name:"落葉繽紛", tip:"🍂 配對成功後，動物會往下掉落填滿下面的空格。",
+  { name:"落葉繽紛", tip:"配對成功後，動物會往下掉落填滿下面的空格。",
     mech:{ gravity:"down" } },
 
-  { name:"旋轉木馬", tip:"🎠 每 10 秒，整排動物會一起往上滑動一格。",
+  { name:"旋轉木馬", tip:"每 10 秒，整排動物會一起往上滑動一格。",
     mech:{ drift:{type:"col", interval:10000, dir:-1} } },
 
-  { name:"捉迷藏", tip:"🙈 每 9 秒，會有兩對動物偷偷交換位置！",
+  { name:"捉迷藏", tip:"每 9 秒，會有兩對動物偷偷交換位置！",
     mech:{ swap:{interval:9000, count:2} } },
 
-  { name:"鏡中世界", tip:"🪞 每 10 秒，棋盤會左右或上下鏡像翻轉一次！",
+  { name:"鏡中世界", tip:"每 10 秒，棋盤會左右或上下鏡像翻轉一次！",
     mech:{ mirror:{interval:10000} } },
 
-  { name:"大風吹", tip:"🌪️ 重力掉落 ＋ 整排滑動，手腳要快一點！",
+  { name:"大風吹", tip:"重力掉落 ＋ 整排滑動，手腳要快一點！",
     mech:{ drift:{type:"row", interval:9000, dir:-1}, gravity:"down" } },
 
-  { name:"急流瀑布", tip:"💧 整列向下滑動 ＋ 掉落，注意節奏！",
+  { name:"急流瀑布", tip:"整列向下滑動 ＋ 掉落，注意節奏！",
     mech:{ drift:{type:"col", interval:9000, dir:1}, gravity:"down" } },
 
-  { name:"暗夜迷蹤", tip:"🌙 每 8 秒，三對動物會悄悄換位置！",
+  { name:"暗夜迷蹤", tip:"每 8 秒，三對動物會悄悄換位置！",
     mech:{ swap:{interval:8000, count:3} } },
 
-  { name:"萬花筒", tip:"🔮 鏡像翻轉 ＋ 動物換位，眼花撩亂啦！",
+  { name:"萬花筒", tip:"鏡像翻轉 ＋ 動物換位，眼花撩亂啦！",
     mech:{ mirror:{interval:12000}, swap:{interval:8000, count:2} } },
 
-  { name:"天旋地轉", tip:"🌀 橫向與縱向同時滑動，抓準時機配對！",
+  { name:"天旋地轉", tip:"橫向與縱向同時滑動，抓準時機配對！",
     mech:{ drift:{type:"row", interval:8000, dir:-1}, swap:{interval:10000, count:2} } },
 
-  { name:"終極決戰", tip:"⏰ 限時 180 秒！滑動、換位、掉落全上場，全力衝刺！",
+  { name:"終極決戰", tip:"限時 180 秒！滑動、換位、掉落全上場，全力衝刺！",
     mech:{ drift:{type:"row", interval:7000, dir:-1}, swap:{interval:7000, count:2}, gravity:"down" }, timeLimit:180 }
 ];
 
@@ -980,14 +1000,14 @@ function doMechanics(kinds){
   let sfxDone = false;
   kinds.forEach(k => {
     if(k === "drift" && m.drift){
-      if(m.drift.type === "row"){ applyRowDrift(m.drift.dir); anim = "h"; msg = "🌬️ 整排動物滑動了！"; }
-      else { applyColDrift(m.drift.dir); anim = "v"; msg = "🎠 整排動物移動了！"; }
+      if(m.drift.type === "row"){ applyRowDrift(m.drift.dir); anim = "h"; msg = "整排動物滑動了！"; }
+      else { applyColDrift(m.drift.dir); anim = "v"; msg = "整排動物移動了！"; }
       if(!sfxDone){ Sfx.slide(); sfxDone = true; }
     } else if(k === "swap" && m.swap){
-      doRandomSwaps(m.swap.count || 1); anim = "swap"; msg = "🙈 有動物偷偷換位置了！";
+      doRandomSwaps(m.swap.count || 1); anim = "swap"; msg = "有動物偷偷換位置了！";
       if(!sfxDone){ Sfx.swap(); sfxDone = true; }
     } else if(k === "mirror" && m.mirror){
-      applyMirror(); anim = "flip"; msg = "🪞 棋盤翻轉了！";
+      applyMirror(); anim = "flip"; msg = "棋盤翻轉了！";
       if(!sfxDone){ Sfx.flip(); sfxDone = true; }
     }
   });
@@ -1025,7 +1045,7 @@ function timeUp(){
   tickTimer = null;
   busy = true;
   Sfx.timeUp();
-  messageEl.textContent = "⏰ 時間到！按「🔄 重玩本關」再挑戰一次吧！";
+  messageEl.textContent = "時間到！按「重玩本關」再挑戰一次吧！";
   render();
 }
 
@@ -1064,7 +1084,7 @@ function choose(i){
     updateStats();
     Sfx.match();
     render({ pop: [fi, si] });
-    messageEl.textContent = remainingCount() === 0 ? "🎉 全部配對成功！" : "✨ 配對成功！繼續加油！";
+    messageEl.textContent = remainingCount() === 0 ? "全部配對成功！" : "配對成功！繼續加油！";
     afterMatch();
   } else {
     busy = true;
@@ -1087,7 +1107,7 @@ function afterMatch(){
     busy = true;
     setTimeout(() => {
       applyGravity(m.gravity);
-      if(ensureSolvable()) messageEl.textContent = "🍂 動物掉落了！（沒有可連的組合，已重新洗牌）";
+      if(ensureSolvable()) messageEl.textContent = "動物掉落了！（沒有可連的組合，已重新洗牌）";
       busy = false;
       render({ anim: "fall" });
       checkLevelComplete();
@@ -1108,10 +1128,10 @@ function checkLevelComplete(){
     unlocked = Math.max(unlocked, levelIndex + 1);
     saveProgress();
     buildLevelChips();
-    messageEl.textContent = "🎉 第 " + (levelIndex + 1) + " 關完成！按「➡️ 下一關」繼續挑戰！";
+    messageEl.textContent = "第 " + (levelIndex + 1) + " 關完成！按「下一關」繼續挑戰！";
     nextBtn.hidden = false;
   } else {
-    messageEl.textContent = "🏆 太厲害了！你通過了全部 " + LEVELS.length + " 個關卡！";
+    messageEl.textContent = "太厲害了！你通過了全部 " + LEVELS.length + " 個關卡！";
     nextBtn.hidden = true;
   }
 }
@@ -1123,11 +1143,11 @@ function hint(){
     selectedCell = grid[p[0]];
     Sfx.hint();
     render();
-    messageEl.textContent = "💡 提示：找另一隻" + labels[grid[p[0]].type] + "！";
+    messageEl.textContent = "提示：找另一隻" + labels[grid[p[0]].type] + "！";
   } else if(ensureSolvable()){
     Sfx.swap();
     render({ anim: "swap" });
-    messageEl.textContent = "🔄 沒有可連的組合，已幫你重新洗牌！";
+    messageEl.textContent = "沒有可連的組合，已幫你重新洗牌！";
   } else {
     messageEl.textContent = "目前沒有可配對的組合，請重玩本關。";
   }
@@ -1180,7 +1200,6 @@ function loadProgress(){
    ══════════════════════════════════════ */
 function refreshSfxBtn(){
   const off = Sfx.isMuted();
-  sfxBtn.textContent = off ? "🔇" : "🔊";
   sfxBtn.classList.toggle("off", off);
   sfxBtn.setAttribute("aria-label", off ? "開啟音效" : "關閉音效");
 }
