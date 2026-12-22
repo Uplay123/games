@@ -114,6 +114,16 @@
 <div id="errBanner"></div>
 
 <script>
+
+/* ══════════════════════════════════════
+   禁止滑鼠右鍵選單
+   ══════════════════════════════════════ */
+document.addEventListener("contextmenu", function(e){
+  e.preventDefault();
+  e.stopPropagation();
+  return false;
+}, { passive: false });
+
 (() => {
   'use strict';
   const errBanner = document.getElementById('errBanner');
