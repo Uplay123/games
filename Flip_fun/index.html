@@ -340,7 +340,7 @@
 
 <div class="game">
   <header class="topbar">
-    <h1 class="title"><span class="paw">🐾</span>動物記憶翻翻樂</h1>
+    <h1 class="title">動物記憶翻翻樂</h1>
     <p class="subtitle">翻開卡片，找出 8 對相同的動物圖卡</p>
 
     <div class="stats">
@@ -373,6 +373,15 @@
 <script>
 (function () {
   'use strict';
+
+  /* =========================================================
+     零、禁止滑鼠右鍵選單
+     ========================================================= */
+  document.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    return false;
+  }, { passive: false });
 
   /* =========================================================
      一、同風格動物 SVG 圖卡（統一扁平風、統一五官比例）
@@ -824,7 +833,7 @@
     $('stars').innerHTML = '<b>★</b>'.repeat(stars) + '☆'.repeat(3 - stars);
     $('stars').setAttribute('aria-label', '三星中獲得 ' + stars + ' 星');
     const text = ['完成啦！每一局都讓記憶更熟練。', '很棒喔！再少翻幾張就能拿三星。', '記憶大師！又快又準！'][stars - 1];
-    $('praise').textContent = text + (improved ? ' 🏆 刷新最佳紀錄！' : '');
+    $('praise').textContent = text + (improved ? ' 刷新最佳紀錄！' : '');
     winEl.classList.remove('hidden');
     gameEl.inert = true;
     playAgain.focus();
@@ -893,7 +902,7 @@
   });
 
   const decor = document.querySelector('.decor');
-  ['🐾', '★', '○', '🐾', '○', '★', '🐾', '○'].forEach(function (mark, i) {
+  ['★', '○', '★', '○', '★', '○', '★', '○'].forEach(function (mark, i) {
     const el = document.createElement('span');
     el.textContent = mark;
     el.style.cssText = 'left:' + (i % 2 ? 86 - i : 3 + i) + '%;top:' + (5 + i * 12) + '%;font-size:' + (20 + i % 3 * 10) + 'px;animation-delay:-' + i + 's';
