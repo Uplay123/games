@@ -240,6 +240,16 @@
 </aside>
 
 <script>
+
+/* =========================================================
+ 零、禁止滑鼠右鍵選單
+ ========================================================= */
+document.addEventListener('contextmenu', function (e) {
+e.preventDefault();
+e.stopPropagation();
+return false;
+}, { passive: false });
+
     const PLAYLIST = [
         { "number": 9, "name": "中視新聞", "videoId": "TCnaIE_SAtM" },
         { "number": 11, "name": "華視新聞", "videoId": "wM0g8EoUZ_E" },
