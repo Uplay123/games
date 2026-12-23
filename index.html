@@ -1,0 +1,1847 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>2.5D 立體抓娃娃機</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #FF9BB8;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+    #settings { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(12,14,28,.72); padding: 16px; }
+  #settings[hidden] { display: none; }
+  #settings * { touch-action: manipulation; }
+  .panel { width: min(320px, 100%); background: #FFD9E8; border: 4px solid #FF6FA8; border-radius: 22px; padding: 20px; color: #1B1F33; text-align: center; }
+  .panel h2 { margin: 0 0 12px; font-size: 22px; display: flex; gap: 8px; justify-content: center; align-items: center; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .panel output { font-size: 44px; font-weight: 900; color: #D6336C; }
+  .panel button { border: 0; border-radius: 14px; min-width: 48px; min-height: 48px; font: 800 17px sans-serif; background: #fff; color: #1B1F33; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .panel input { width: 100%; margin: 14px 0; accent-color: #D6336C; height: 32px; touch-action: none; }
+  .panel .main { background: #D6336C; color: #fff; flex: 1; }
+  .panel p { margin: 0 0 14px; font-size: 13px; }
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="settings" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="st">
+    <h2 id="st"><svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><path fill="#D6336C" fill-rule="evenodd" d="M-2 -10H2L3 -7L6 -8L9 -5L7 -3L10 -2V2L7 3L9 5L6 8L3 7L2 10H-2L-3 7L-6 8L-9 5L-7 3L-10 2V-2L-7 -3L-9 -5L-6 -8L-3 -7ZM0 -4A4 4 0 1 0 0 4A4 4 0 1 0 0 -4Z"/></svg>布偶數目</h2>
+    <div class="row">
+      <button id="minus" aria-label="減少"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 10h14" stroke="#1B1F33" stroke-width="3" stroke-linecap="round"/></svg></button>
+      <output id="num">16</output>
+      <button id="plus" aria-label="增加"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 10h14M10 3v14" stroke="#1B1F33" stroke-width="3" stroke-linecap="round"/></svg></button>
+    </div>
+    <input id="range" type="range" min="6" max="30" value="16" aria-label="布偶數目">
+    <p>套用後會重新開始一局</p>
+    <div class="row"><button id="cancel">取消</button><button id="apply" class="main">套用</button></div>
+  </div>
+</div>
+<script>
+(() => {
+  'use strict';
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  // ==============================
+  // 1. WebAudio 即時合成音效
+  // ==============================
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  let master = null;
+  function getMaster() {
+    if (master) return master;
+    master = audioCtx.createGain();
+    master.connect(audioCtx.destination);
+    if (audioCtx.createConvolver) {
+      const len = Math.round(audioCtx.sampleRate * 0.03);
+      const ir = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
+      for (let c = 0; c < 2; c++) {
+        const data = ir.getChannelData(c);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+      }
+      const verb = audioCtx.createConvolver();
+      verb.buffer = ir;
+      const wet = audioCtx.createGain();
+      wet.gain.value = 0.12;
+      master.connect(verb);
+      verb.connect(wet);
+      wet.connect(audioCtx.destination);
+    }
+    return master;
+  }
+
+  function playTone(type, freqStart, freqEnd, duration, vol = 0.14, pan = 0, distance = 0) {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+    }
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol * (1 - distance * 0.5), now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    if (audioCtx.createStereoPanner) {
+      const panner = audioCtx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      gain.connect(panner);
+      panner.connect(getMaster());
+    } else {
+      gain.connect(getMaster());
+    }
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  const SFX = {
+    ding() {
+      playTone('sine', 880, 1320, 0.18, 0.16);
+      setTimeout(() => playTone('triangle', 1320, 1760, 0.28, 0.13), 70);
+    },
+    thud(x = 3, z = 0) {
+      playTone('triangle', 170, 52, 0.2, 0.22, (x / BOX.W - 0.5) * 1.2, z / BOX.D);
+    },
+    tick() {
+      playTone('square', 920, 740, 0.06, 0.05);
+    },
+    grab() {
+      playTone('sine', 420, 620, 0.12, 0.1);
+    },
+    fail() {
+      playTone('sawtooth', 260, 150, 0.22, 0.07, (claw.x / BOX.W - 0.5) * 1.2, claw.z / BOX.D);
+    },
+    step() {
+      playTone('sine', 520, 480, 0.04, 0.04);
+    }
+  };
+
+  // ==============================
+  // 2. 座標系與視窗縮放
+  // ==============================
+  // 箱內空間 x∈[0,6], y∈[0,5], z∈[0,5]，y 向上，z 往螢幕深處
+  const BOX = { W: 6, H: 5, D: 4.5 };
+  const EXIT = { xMin: 0, xMax: 1.2, zMin: 0, zMax: 1.2, dropX: 0.6, dropZ: 0.6 };
+
+  // 透視相機：FOCAL 越小透視越強，CAM_H 為俯視高度
+  const FOCAL = 14, CAM_H = 7;
+  const CLAW_VIS = 0.42; // 僅視覺：爪心畫在玩偶頭頂
+  const depthK = (z) => FOCAL / (FOCAL + z);
+
+  let W = 0, H = 0, dpr = 1;
+  let S = 58;
+  let cx = 0, cy = 0;
+  let deckH = 1.7, baseH = 1.3; // 以 S 為單位，隨畫面比例伸縮
+
+  const ui = {
+    joy: { x: 0, y: 0, r: 62 },
+    btn: { x: 0, y: 0, r: 54 },
+    replay: { x: 0, y: 0, w: 210, h: 58 }
+  };
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 3:4 由高度決定大小；9:16 由寬度決定，多出的高度分給操作台與底座
+    S = Math.min(W / 7.2, H / 10.5);
+    const extra = clamp(H / S - 10.5, 0, 2.6);
+    deckH = 1.7 + extra * 0.6;
+    baseH = 1.3 + extra * 0.4;
+    cx = W * 0.5;
+    cy = (H - (10.5 + extra) * S) * 0.5 + 7.3 * S;
+
+    const deckMid = cy + (0.2 + deckH * 0.5) * S;
+    ui.joy.r = 0.72 * S;
+    ui.joy.x = cx - 1.9 * S;
+    ui.joy.y = deckMid + 0.12 * S;
+    ui.btn.r = 0.68 * S;
+    ui.btn.x = cx + 1.9 * S;
+    ui.btn.y = deckMid;
+    ui.replay.x = W * 0.5 - ui.replay.w * 0.5;
+    ui.replay.y = H * 0.5 + 57;
+  }
+
+  function project(x, y, z) {
+    const k = depthK(z);
+    return { sx: cx + (x - 3) * S * k, sy: cy - S * (CAM_H * (1 - k) + y * k), k };
+  }
+
+  function unprojectFloor(sx, sy) {
+    const k = clamp(1 - (cy - sy) / (S * CAM_H), 0.5, 1.2);
+    return { x: (sx - cx) / (S * k) + 3, z: FOCAL * (1 / k - 1) };
+  }
+
+  function clamp(v, min, max) {
+    return v < min ? min : (v > max ? max : v);
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  // ==============================
+  // 3. 遊戲狀態與資料
+  // ==============================
+  const STATE = {
+    IDLE: 'IDLE',
+    MOVING: 'MOVING',
+    DROP: 'DROP',
+    CLOSE: 'CLOSE',
+    LIFT: 'LIFT',
+    CARRY: 'CARRY',
+    RELEASE: 'RELEASE'
+  };
+
+  const DOLL_TYPES = ['bear', 'rabbit', 'cat', 'penguin', 'dog', 'panda', 'frog', 'pig', 'elephant', 'chick'];
+  // 每種 3 色：[主色, 淺色(肚子/口鼻), 深色(耳朵/四肢)]
+  const COLORS = {
+    bear:     [['#B9804F','#F1DDBC','#8A5A33'], ['#E3C08F','#FFF1D6','#B98F5E'], ['#8C6FB5','#E9DDF7','#62488A']],
+    rabbit:   [['#F4B9C8','#FFF0F3','#DE8AA2'], ['#EFEAE4','#FFFFFF','#D9A9B4'], ['#A9C8E8','#EEF6FF','#7A9FCB']],
+    cat:      [['#F2B265','#FFF0D9','#D4863B'], ['#9AA0AE','#ECEEF2','#6B7182'], ['#5B5360','#CFC7D4','#3C3542']],
+    penguin:  [['#4F7FA8','#F7FBFF','#2F5679'], ['#3D4157','#FFFFFF','#242738'], ['#4FA89C','#F2FFFC','#2F776E']],
+    dog:      [['#D9A066','#FBE9CF','#8F5B34'], ['#F0E6D8','#FFFFFF','#9C7A5E'], ['#7D6256','#E8D5C4','#4E3A31']],
+    panda:    [['#F3F1EC','#FFFFFF','#35343C'], ['#F5E3D2','#FFF7EE','#8A4B32'], ['#E8EEF7','#FFFFFF','#46598A']],
+    frog:     [['#83BE62','#E6F4C8','#5A9443'], ['#5DB9A0','#DDF6EC','#378A74'], ['#C3CF55','#F6F7CC','#929E30']],
+    pig:      [['#F5A9B8','#FFD9E0','#D97B91'], ['#F3C1A2','#FFE8D8','#CF9272'], ['#D98BC0','#F8D7EC','#AC5F93']],
+    elephant: [['#A8B4C8','#DDE3EE','#7C89A3'], ['#B9A3D3','#EBE1F6','#8C74AB'], ['#8EC3CF','#DBF1F5','#5F99A7']],
+    chick:    [['#F7D458','#FFF3B8','#E59A2E'], ['#FBEBB0','#FFFAE3','#E8A84A'], ['#F5A65B','#FFE0B8','#D4702E']]
+  };
+  const SIZES = [0.36, 0.44, 0.52]; // 小、中、大
+  let dollCount = 16;
+  let guardUntil = 0; // 開場堆疊期間加高出口擋板，避免免費得分
+
+  let gameState = STATE.IDLE;
+  let stateTimer = 0;
+  let gameOver = false;
+  let timeLeft = 100;
+  let lastTickSec = 100;
+  let score = 0;
+  let scoreBounce = 0;
+  let cooldown = 0;
+  let btnPressAnim = 0;
+  let globalTime = 0;
+
+  // 爪子狀態
+  const claw = {
+    x: 3.0,
+    z: 2.3,
+    y: 4.35,         // 爪心高度
+    targetX: 3.0,
+    targetZ: 2.3,
+    vx: 0,
+    vz: 0,
+    openAngle: 1.0,  // 1 = 開, 0 = 合
+    targetOpen: 1.0,
+    shakeTime: 0,
+    grabbedDoll: null,
+    willSucceed: false,
+    slipHeight: 0,
+    droppedOnFail: false,
+    autoX: null,
+    autoZ: null,
+    swing: 0,
+    swingAngle: 0,
+    swingVel: 0,
+    swingGain: 1,
+    prevX: 3,
+    prevState: 'IDLE',
+    prevDropped: false
+  };
+
+  // 輸入狀態
+  const joyInput = {
+    active: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    rawX: 0,
+    rawY: 0,
+    vecX: 0,
+    vecZ: 0
+  };
+
+  const keys = {};
+  let dolls = [];
+  let particles = [];
+  let popups = [];
+
+  function spawnDolls() {
+    dolls = [];
+    guardUntil = globalTime + 3;
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const offset = Math.floor(Math.random() * DOLL_TYPES.length);
+    for (let i = 0; i < dollCount; i++) {
+      const size = SIZES[Math.floor(Math.random() * SIZES.length)];
+      const r = dollCount > 22 ? size * 0.92 : size;
+      let x, z, tries = 0;
+      do {
+        x = rnd(r, BOX.W - r);
+        z = rnd(r, BOX.D - r);
+      } while (x < 2 && z < 2 && ++tries < 50);
+      const type = DOLL_TYPES[(i + offset) % DOLL_TYPES.length];
+      dolls.push({
+        id: i, type, color: Math.floor(Math.random() * 3),
+        x, y: 0.3 + Math.floor(i / 8) * 0.95 + Math.random() * 0.5, z,
+        vx: rnd(-0.5, 0.5), vy: 0, vz: rnd(-0.5, 0.5),
+        r, h: 0.6 * r / 0.45,
+        ownWeight: +clamp(0.6 + (size - 0.36) / 0.16 * 0.5 + Math.random() * 0.1, 0.6, 1.2).toFixed(2),
+        scale: 1,
+        caught: false, fallingOut: false, inTray: false,
+        wobble: Math.random() * Math.PI * 2,
+        roll: rnd(0, Math.PI * 2), pitch: rnd(-1.8, 1.8),
+        wRoll: 0, wPitch: 0,
+        squash: 1, squashVel: 0, restTimer: 1, load: false
+      });
+    }
+  }
+
+  function resetGame() {
+    ensureAudio();
+    gameState = STATE.IDLE;
+    stateTimer = 0;
+    gameOver = false;
+    timeLeft = 100;
+    lastTickSec = 100;
+    score = 0;
+    scoreBounce = 0;
+    cooldown = 0;
+    btnPressAnim = 0;
+    claw.x = 3.0;
+    claw.z = 2.3;
+    claw.y = 4.35;
+    claw.autoX = null;
+    claw.autoZ = null;
+    claw.swing = 0;
+    claw.swingAngle = claw.swingVel = 0;
+    claw.swingGain = 1;
+    claw.prevX = 3;
+    claw.prevState = STATE.IDLE;
+    claw.prevDropped = false;
+    claw.targetX = 3.0;
+    claw.targetZ = 2.3;
+    claw.vx = 0;
+    claw.vz = 0;
+    claw.openAngle = 1.0;
+    claw.targetOpen = 1.0;
+    claw.shakeTime = 0;
+    claw.grabbedDoll = null;
+    claw.willSucceed = false;
+    claw.droppedOnFail = false;
+    particles = [];
+    popups = [];
+    spawnDolls();
+  }
+
+  function spawnGoldParticles(sx, sy, count = 22) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 70 + Math.random() * 190;
+      particles.push({
+        x: sx,
+        y: sy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 60,
+        size: 3 + Math.random() * 5,
+        life: 0.7 + Math.random() * 0.45,
+        maxLife: 1.15,
+        color: i % 3 === 0 ? '#FFF4C2' : (i % 3 === 1 ? '#FFD166' : '#FF6FA8')
+      });
+    }
+    if (particles.length > 50) particles.splice(0, particles.length - 50);
+  }
+
+  function addPopup(sx, sy, text, color = '#FFF4C2') {
+    popups.push({ x: sx, y: sy, text, color, life: 1.0 });
+  }
+
+  // ==============================
+  // 4. 狀態機與固定步長物理
+  // ==============================
+  function triggerGrab() {
+    ensureAudio();
+    if (gameOver) return;
+    if (gameState !== STATE.IDLE || cooldown > 0) return;
+    btnPressAnim = 1.0;
+    cooldown = 0.4;
+    claw.targetX = claw.x;
+    claw.targetZ = claw.z;
+    claw.autoZ = null;
+    claw.autoX = null;
+    claw.vx = 0;
+    gameState = STATE.MOVING;
+    stateTimer = 0;
+    SFX.grab();
+  }
+
+  function findGrabCandidate() {
+    let best = null;
+    let bestScore = -Infinity;
+    for (const d of dolls) {
+      if (d.caught || d.fallingOut || d.inTray) continue;
+      // 爪心落在玩偶 AABB 內
+      const half = d.r + 0.14;
+      if (Math.abs(claw.x - d.x) <= half && Math.abs(claw.z - d.z) <= half) {
+        const dist = Math.hypot(claw.x - d.x, claw.z - d.z);
+        const value = d.y * 2 - dist;
+        if (value > bestScore) {
+          bestScore = value;
+          best = d;
+        }
+      }
+    }
+    return best;
+  }
+
+  function updateSwing(dt) {
+    const vx = (claw.x - claw.prevX) / dt; // 用位移算速度，MOVING / CARRY 也會擺
+    claw.prevX = claw.x;
+    const ropeLen = Math.max(0.6, 5.2 - claw.y - CLAW_VIS);
+    const target = clamp(-Math.atan2(vx * 0.5, ropeLen + 3), -0.25, 0.25);
+    if (gameState === STATE.CLOSE && claw.prevState !== STATE.CLOSE) claw.swingVel += 2.5;
+    if (claw.droppedOnFail && !claw.prevDropped) claw.swingVel -= 1.8;
+    claw.prevState = gameState;
+    claw.prevDropped = claw.droppedOnFail;
+    claw.swingVel += (target - claw.swingAngle) * 40 * dt;
+    claw.swingVel *= Math.exp(-dt * 4.5);
+    claw.swingAngle = clamp(claw.swingAngle + claw.swingVel * dt, -0.25, 0.25);
+    // 爪子貼著玩偶時擺幅受限，畫面才不會和抓取判定脫節
+    const gain = gameState === STATE.DROP || gameState === STATE.CLOSE ? 0.25 : 1;
+    claw.swingGain = lerp(claw.swingGain, gain, Math.min(1, dt * 8));
+  }
+
+  // 擺角換算成爪頭的螢幕位移（純視覺）
+  function swingOffset() {
+    const rail = project(claw.x, 5.2, claw.z);
+    const hub = project(claw.x, claw.y + CLAW_VIS, claw.z);
+    const L = hub.sy - rail.sy;
+    const th = claw.swingAngle * claw.swingGain;
+    return { rail, hub, L, th, dx: Math.sin(th) * L, dy: (Math.cos(th) - 1) * L };
+  }
+
+  function updateClawState(dt) {
+    // 爪子開合角度插值
+    claw.openAngle = lerp(claw.openAngle, claw.targetOpen, Math.min(1, dt * 10));
+    if (claw.shakeTime > 0) claw.shakeTime = Math.max(0, claw.shakeTime - dt);
+
+    let kx = 0, kz = 0;
+    if (keys['ArrowLeft'] || keys['KeyA']) kx -= 1;
+    if (keys['ArrowRight'] || keys['KeyD']) kx += 1;
+    if (keys['ArrowUp'] || keys['KeyW']) kz += 1;
+    if (keys['ArrowDown'] || keys['KeyS']) kz -= 1;
+
+    switch (gameState) {
+      case STATE.IDLE: {
+        claw.targetOpen = 1.0;
+        let ix = joyInput.active ? joyInput.vecX : kx;
+        let iz = joyInput.active ? joyInput.vecZ : kz;
+        if (Math.hypot(ix, iz) > 0.15) claw.autoX = claw.autoZ = null;
+        else if (claw.autoX !== null) {
+          const dx = claw.autoX - claw.x, dz = claw.autoZ - claw.z;
+          ix = clamp(dx * 3, -1, 1);
+          iz = clamp(dz * 3, -1, 1);
+          if (Math.hypot(dx, dz) < 0.04) claw.autoX = claw.autoZ = null;
+        }
+        const mag = Math.hypot(ix, iz);
+        if (mag > 1) { ix /= mag; iz /= mag; }
+        const alpha = 1 - Math.exp(-dt / 0.15);
+        claw.vx = lerp(claw.vx, ix * 3.2, alpha);
+        claw.vz = lerp(claw.vz, iz * 3.2, alpha);
+        claw.x = clamp(claw.x + claw.vx * dt, 0.55, BOX.W - 0.55);
+        claw.z = clamp(claw.z + claw.vz * dt, 0.55, BOX.D - 0.55);
+        claw.y = lerp(claw.y, 4.35, Math.min(1, dt * 8));
+        break;
+      }
+
+      case STATE.MOVING: {
+        stateTimer += dt;
+        const dx = claw.targetX - claw.x;
+        const dz = claw.targetZ - claw.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.04 || stateTimer > 1.2) {
+          claw.x = claw.targetX;
+          claw.z = claw.targetZ;
+          gameState = STATE.DROP;
+          stateTimer = 0;
+        } else {
+          const step = Math.min(dist, 3.8 * dt);
+          claw.x += (dx / dist) * step;
+          claw.z += (dz / dist) * step;
+        }
+        break;
+      }
+
+      case STATE.DROP: {
+        const dropSpeed = 4.0;
+        let targetY = 0.35;
+        // 若正下方有玩偶，降到玩偶高度
+        const under = findGrabCandidate();
+        if (under) targetY = Math.max(0.35, under.y + 0.32);
+        claw.y -= dropSpeed * dt;
+        if (claw.y <= targetY) {
+          claw.y = targetY;
+          gameState = STATE.CLOSE;
+          stateTimer = 0;
+          claw.targetOpen = 0.0;
+        }
+        break;
+      }
+
+      case STATE.CLOSE: {
+        stateTimer += dt;
+        if (stateTimer >= 0.32) {
+          const candidate = findGrabCandidate();
+          if (candidate) {
+            const p = clamp(0.72 - candidate.ownWeight * 0.15, 0.25, 0.8);
+            claw.grabbedDoll = candidate;
+            claw.willSucceed = Math.random() < p;
+            claw.slipHeight = 1.6 + Math.random() * 1.6;
+            claw.droppedOnFail = false;
+            candidate.vx = 0;
+            candidate.vy = 0;
+            candidate.vz = 0;
+          } else {
+            claw.grabbedDoll = null;
+            claw.willSucceed = false;
+          }
+          gameState = STATE.LIFT;
+          stateTimer = 0;
+        }
+        break;
+      }
+
+      case STATE.LIFT: {
+        const liftSpeed = 2.6;
+        claw.y += liftSpeed * dt;
+        if (claw.grabbedDoll) {
+          claw.grabbedDoll.x = claw.x;
+          claw.grabbedDoll.z = claw.z;
+          claw.grabbedDoll.y = claw.y - 0.32;
+          // 抓取失敗時在中途滑落
+          if (!claw.willSucceed && !claw.droppedOnFail && claw.y >= claw.slipHeight) {
+            claw.droppedOnFail = true;
+            claw.grabbedDoll.vx = (Math.random() - 0.5) * 1.4;
+            claw.grabbedDoll.vz = (Math.random() - 0.5) * 1.4;
+            claw.grabbedDoll.vy = -0.5;
+            claw.grabbedDoll.wRoll = (Math.random() - 0.5) * 9;
+            claw.grabbedDoll.wPitch = (Math.random() - 0.5) * 9;
+            claw.grabbedDoll = null;
+            claw.shakeTime = 0.45;
+            claw.targetOpen = 0.65;
+            SFX.fail();
+            const p2 = project(claw.x, claw.y, claw.z);
+            addPopup(p2.sx, p2.sy - 20, '滑掉了!', '#FF6FA8');
+          }
+        }
+        if (claw.y >= 4.35) {
+          claw.y = 4.35;
+          gameState = STATE.CARRY;
+          stateTimer = 0;
+        }
+        break;
+      }
+
+      case STATE.CARRY: {
+        const dx = EXIT.dropX - claw.x;
+        const dz = EXIT.dropZ - claw.z;
+        const dist = Math.hypot(dx, dz);
+        const spd = 3.2;
+        if (dist < 0.05) {
+          claw.x = EXIT.dropX;
+          claw.z = EXIT.dropZ;
+          gameState = STATE.RELEASE;
+          stateTimer = 0;
+          claw.targetOpen = 1.0;
+          if (claw.grabbedDoll) {
+            claw.grabbedDoll.fallingOut = true;
+            claw.grabbedDoll.vy = -0.5;
+            claw.grabbedDoll = null;
+          }
+        } else {
+          const step = Math.min(dist, spd * dt);
+          claw.x += (dx / dist) * step;
+          claw.z += (dz / dist) * step;
+          if (claw.grabbedDoll) {
+            claw.grabbedDoll.x = claw.x;
+            claw.grabbedDoll.z = claw.z;
+            claw.grabbedDoll.y = claw.y - 0.32;
+          }
+        }
+        break;
+      }
+
+      case STATE.RELEASE: {
+        stateTimer += dt;
+        if (stateTimer >= 0.48) {
+          gameState = STATE.IDLE;
+          stateTimer = 0;
+        }
+        break;
+      }
+    }
+    updateSwing(dt);
+  }
+
+  const WALL_H = 0.5; // 出口擋板高度
+  let lastThud = 0;
+  const isFree = (d) => d !== claw.grabbedDoll && !d.inTray && !d.fallingOut;
+  function thud(speed, d) {
+    if (speed > 1.8 && globalTime - lastThud > 0.09) { lastThud = globalTime; SFX.thud(d.x, d.z); }
+  }
+  function impactSquash(d, speed) {
+    if (speed < 1) return;
+    d.squash = Math.min(d.squash, clamp(1 - speed * 0.06, 0.72, 1));
+    d.squashVel = 0;
+    d.restTimer = 0;
+  }
+
+  // 出口擋板：低於擋板高度的玩偶會被擋下
+  function hitWall(d, axis, other, vel) {
+    const limit = axis === 'x' ? EXIT.xMax : EXIT.zMax;
+    const side = other === 'x' ? EXIT.xMax : EXIT.zMax;
+    if (d.y >= (globalTime < guardUntil ? 99 : WALL_H) || d[other] >= side) return;
+    const gap = d[axis] - limit;
+    const reach = d.r * 0.7;
+    if (Math.abs(gap) >= reach) return;
+    const s = gap >= 0 ? 1 : -1;
+    d[axis] = limit + s * reach;
+    if (d[vel] * s < 0) d[vel] *= -0.25;
+  }
+
+  function stepPhysics(dt) {
+    const G = -9.8;
+    const bounce = 0.25;
+
+    for (const d of dolls) {
+      if (d === claw.grabbedDoll) {
+        d.wRoll = d.wPitch = 0;
+        continue;
+      }
+      if (d.inTray) continue;
+      d.vy += G * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.z += d.vz * dt;
+      d.roll += d.wRoll * dt;
+      d.pitch += d.wPitch * dt;
+
+      if (d.fallingOut) {
+        d.x = lerp(d.x, EXIT.dropX, 0.1);
+        d.z = lerp(d.z, EXIT.dropZ, 0.1);
+        if (d.y <= -0.9) {
+          d.y = -0.9;
+          d.inTray = d.caught = true;
+          d.wRoll = d.wPitch = 0;
+          d.scale = 1.42;
+          score += 1;
+          scoreBounce = 1.0;
+          SFX.ding();
+          const p = project(EXIT.dropX, 0.2, EXIT.dropZ);
+          spawnGoldParticles(p.sx, p.sy, 26);
+          addPopup(p.sx, p.sy - 26, '+1 GOT IT!', '#FFF4C2');
+        }
+        continue;
+      }
+
+      if (d.x < d.r) { d.x = d.r; d.vx = Math.abs(d.vx) * bounce; }
+      if (d.x > BOX.W - d.r) { d.x = BOX.W - d.r; d.vx = -Math.abs(d.vx) * bounce; }
+      if (d.z < d.r) { d.z = d.r; d.vz = Math.abs(d.vz) * bounce; }
+      if (d.z > BOX.D - d.r) { d.z = BOX.D - d.r; d.vz = -Math.abs(d.vz) * bounce; }
+      hitWall(d, 'x', 'z', 'vx');
+      hitWall(d, 'z', 'x', 'vz');
+
+      if (d.y <= 0 && d.x < EXIT.xMax && d.z < EXIT.zMax) { d.fallingOut = true; continue; }
+
+      if (d.y <= 0) {
+        thud(-d.vy, d);
+        impactSquash(d, -d.vy);
+        d.y = 0;
+        d.vy = d.vy < -1 ? -d.vy * bounce : 0;
+        // 滾動摩擦，角速度追上線速度
+        const f = Math.pow(0.12, dt);
+        d.vx *= f;
+        d.vz *= f;
+        d.wRoll = lerp(d.wRoll, d.vx / d.r, 0.25);
+        d.wPitch = lerp(d.wPitch, -d.vz / d.r, 0.25);
+      }
+    }
+
+    for (const d of dolls) d.load = false;
+
+    // 3D 球體碰撞：分離重疊 + 依重量交換衝量
+    for (let it = 0; it < 3; it++) {
+      for (let i = 0; i < dolls.length; i++) {
+        const a = dolls[i];
+        if (!isFree(a)) continue;
+        for (let j = i + 1; j < dolls.length; j++) {
+          const b = dolls[j];
+          if (!isFree(b)) continue;
+          const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+          const dist = Math.hypot(dx, dy, dz);
+          const min = a.r + b.r - 0.04; // 絨毛可略微擠壓
+          if (dist < min + 0.06 && dist > 0.001) {
+            if (dy > min * 0.5) a.load = true;
+            if (-dy > min * 0.5) b.load = true;
+          }
+          if (dist >= min || dist < 0.001) continue;
+          const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+          const ia = 1 / a.ownWeight, ib = 1 / b.ownWeight;
+          const push = (min - dist) * 0.8 / (ia + ib);
+          a.x -= nx * push * ia; a.y = Math.max(0, a.y - ny * push * ia); a.z -= nz * push * ia;
+          b.x += nx * push * ib; b.y = Math.max(0, b.y + ny * push * ib); b.z += nz * push * ib;
+          const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny + (b.vz - a.vz) * nz;
+          if (vn >= 0) continue;
+          thud(-vn, a);
+          if (vn < -1) { impactSquash(a, -vn); impactSquash(b, -vn); }
+          const imp = -(1 + (vn < -1 ? bounce : 0)) * vn / (ia + ib);
+          a.vx -= nx * imp * ia; a.vy -= ny * imp * ia; a.vz -= nz * imp * ia;
+          b.vx += nx * imp * ib; b.vy += ny * imp * ib; b.vz += nz * imp * ib;
+          a.wRoll -= nx * imp; b.wRoll += nx * imp;
+          a.wPitch += nz * imp; b.wPitch -= nz * imp;
+        }
+      }
+    }
+
+    // 絨毛彈簧：拎起拉長、被壓變扁、撞擊回彈
+    for (const d of dolls) {
+      d.restTimer += dt;
+      if (d === claw.grabbedDoll) {
+        const lift = clamp((claw.y - 0.35) / 4, 0, 1);
+        d.squash = lerp(d.squash, 1 + 0.12 * lift, 0.2);
+        d.squashVel = 0;
+        continue;
+      }
+      if (d.inTray) { d.squash = 1; continue; }
+      const target = d.load ? 0.88 : 1;
+      d.squashVel += (target - d.squash) * 60 * dt;
+      d.squash = clamp(d.squash + d.squashVel * dt, 0.7, 1.3);
+      d.squashVel *= Math.exp(-dt * 7);
+    }
+
+    // 爪子下探時會撥開旁邊的玩偶
+    if (gameState === STATE.DROP) {
+      const target = findGrabCandidate();
+      for (const d of dolls) {
+        if (d === target || !isFree(d)) continue;
+        const dx = d.x - claw.x, dz = d.z - claw.z;
+        const flat = Math.hypot(dx, dz);
+        if (flat > 0.001 && flat < 0.75 && Math.abs(d.y + d.r - claw.y - CLAW_VIS) < 0.6) {
+          d.vx += dx / flat * 9 * dt;
+          d.vz += dz / flat * 9 * dt;
+        }
+      }
+    }
+
+    for (const d of dolls) {
+      if (!isFree(d)) continue;
+      const speed = Math.hypot(d.vx, d.vz);
+      d.vx *= Math.pow(0.4, dt);
+      d.vz *= Math.pow(0.4, dt);
+      d.wRoll *= Math.pow(0.08, dt);
+      d.wPitch *= Math.pow(0.08, dt);
+    }
+  }
+
+  let acc = 0;
+  const FIXED_DT = 1 / 60;
+
+  let paused = false;
+
+  function update(dt) {
+    if (paused) return;
+    globalTime += dt;
+    if (cooldown > 0) cooldown = Math.max(0, cooldown - dt);
+    if (btnPressAnim > 0) btnPressAnim = Math.max(0, btnPressAnim - dt * 5);
+    if (scoreBounce > 0) scoreBounce = Math.max(0, scoreBounce - dt * 3.5);
+
+    if (!gameOver) {
+      timeLeft -= dt;
+      if (timeLeft <= 10 && timeLeft > 0) {
+        const sec = Math.ceil(timeLeft);
+        if (sec !== lastTickSec) {
+          lastTickSec = sec;
+          SFX.tick();
+        }
+      }
+      if (timeLeft <= 0) {
+        timeLeft = 0;
+        gameOver = true;
+      }
+    }
+
+    acc += dt;
+    while (acc >= FIXED_DT) {
+      updateClawState(FIXED_DT);
+      stepPhysics(FIXED_DT);
+      acc -= FIXED_DT;
+    }
+
+    claw.swing = Math.max(claw.swing * Math.exp(-dt * 2.5), Math.abs(claw.vx) * 2.5, claw.shakeTime * 18);
+
+    // 更新粒子
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 260 * dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // 更新漂浮文字
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pop = popups[i];
+      pop.life -= dt * 1.1;
+      pop.y -= 36 * dt;
+      if (pop.life <= 0) popups.splice(i, 1);
+    }
+  }
+
+  // ==============================
+  // 5. 繪製函式
+  // ==============================
+  function shade(hex, b) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgb(${Math.round((n >> 16) * b)},${Math.round((n >> 8 & 255) * b)},${Math.round((n & 255) * b)})`;
+  }
+  function grad(x0, y0, x1, y1, stops) {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
+    return g;
+  }
+  function ball(x, y, r, stops) {
+    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.05, x, y, r);
+    stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
+    return g;
+  }
+  function box(x, y, w, h, r, fill, stroke = 'rgba(255,255,255,0.75)', lw = 1) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+  function oval(x, y, rx, ry, fill, rot = 0) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  function glow(color, blur) { ctx.shadowColor = color; ctx.shadowBlur = blur; }
+
+  function glassRect() {
+    return { x: cx - 3.15 * S, y: cy - 5.75 * S, w: 6.3 * S, h: 5.9 * S };
+  }
+
+  function poly(pts, fill, stroke = 'rgba(255,255,255,0.75)', lw = 1) {
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+
+  const ICON = {
+    star: new Path2D('M0 -10L2.9 -3.1L10 -2.6L4.5 2.1L6.2 9L0 5.2L-6.2 9L-4.5 2.1L-10 -2.6L-2.9 -3.1Z'),
+    arrow: new Path2D('M0 -6L7 5H-7Z'),
+    gear: new Path2D('M-2 -10H2L3 -7L6 -8L9 -5L7 -3L10 -2V2L7 3L9 5L6 8L3 7L2 10H-2L-3 7L-6 8L-9 5L-7 3L-10 2V-2L-7 -3L-9 -5L-6 -8L-3 -7ZM0 -4A4 4 0 1 0 0 4A4 4 0 1 0 0 -4Z')
+  };
+  function icon(name, x, y, size, color, rot = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(size / 20, size / 20);
+    ctx.fillStyle = color;
+    ctx.fill(ICON[name], 'evenodd');
+    ctx.restore();
+  }
+  function gearRect() {
+    return { x: cx + 1.55 * S, y: cy + (0.2 + deckH) * S + 0.3 * S, w: 1.4 * S, h: 0.75 * S };
+  }
+
+  // ---- 箱體插畫（SVG 烘焙一次） ----
+  const P = (d, fill, extra = '') => `<path d="${d}" fill="${fill}" ${extra}/>`;
+  const C = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
+  const cloud = (x, y, s, fill = '#fff') => `<g transform="translate(${x} ${y}) scale(${s})">${P('M-50 18C-72 18 -72 -12 -46 -12C-44 -40 -4 -46 8 -22C30 -38 58 -18 46 0C70 0 68 18 46 18Z', fill)}</g>`;
+  const starArt = (x, y, s, fill) => `<g transform="translate(${x} ${y}) scale(${s})">${P('M0 -10L2.9 -3.1L10 -2.6L4.5 2.1L6.2 9L0 5.2L-6.2 9L-4.5 2.1L-10 -2.6L-2.9 -3.1Z', fill)}</g>`;
+  const heart = (x, y, s, fill) => `<g transform="translate(${x} ${y}) scale(${s})">${P('M0 9C-18 -3 -9 -16 0 -6C9 -16 18 -3 0 9Z', fill)}</g>`;
+  const lolly = (x, y, s, fill) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0V60" stroke="#fff" stroke-width="6" stroke-linecap="round"/>${C(0, 0, 24, fill)}<path d="M0 0C8 -2 8 10 -2 10C-16 8 -12 -14 4 -14C22 -12 20 18 -2 20" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g>`;
+
+  function muralSVG() {
+    let a = '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d8fe0"/><stop offset=".6" stop-color="#c3b6f0"/><stop offset="1" stop-color="#ffd3e4"/></linearGradient></defs><rect width="600" height="545" fill="url(#sky)"/>';
+    ['#ff9bb8', '#ffd08a', '#fff0a0', '#b5ebc0', '#a8d8ff'].forEach((c, i) => {
+      const r = 230 - i * 22;
+      a += `<path d="M${300 - r} 420A${r} ${r} 0 0 1 ${300 + r} 420" fill="none" stroke="${c}" stroke-width="22"/>`;
+    });
+    a += cloud(90, 400, 1.4) + cloud(510, 405, 1.5) + cloud(150, 100, 0.8, '#ffffffcc') + cloud(470, 140, 0.65, '#ffffffcc');
+    [[60, 60, 1.4], [260, 70, 1], [390, 50, 1.6], [545, 80, 1.1], [300, 290, 1.2], [70, 230, 0.9], [540, 250, 1]].forEach(([x, y, s]) => { a += starArt(x, y, s, '#fff4b0'); });
+    a += heart(215, 160, 1.3, '#ff7fab') + heart(420, 225, 1, '#ff7fab');
+    a += P('M0 470Q110 390 250 470T600 440V545H0Z', '#a6dfc4') + P('M0 510Q170 440 330 505T600 495V545H0Z', '#86cbb0');
+    a += lolly(70, 440, 1, '#ff7fab') + lolly(530, 440, 1.1, '#ffb45e') + lolly(465, 468, 0.7, '#9d8cf0');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 545" width="600" height="545">${a}</svg>`;
+  }
+
+  function decalSVG() {
+    const a = cloud(80, 66, 0.9, '#fff') + starArt(160, 30, 1.5, '#fff4b0') + heart(30, 25, 1.2, '#ffe0ec') + heart(150, 92, 0.9, '#ffe0ec') + starArt(20, 95, 1, '#fff4b0') + lolly(190, 56, 0.65, '#9ed8ff');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 110" width="440" height="220">${a}</svg>`;
+  }
+
+  function bakeArt(svg, w, h) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const img = new Image();
+    img.onload = () => { c.getContext('2d').drawImage(img, 0, 0, w, h); c.ready = true; };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    return c;
+  }
+  const art = { mural: bakeArt(muralSVG(), 600, 545), decal: bakeArt(decalSVG(), 440, 220) };
+  function drawArt(c, x, y, w, h, alpha = 1) {
+    if (!c.ready) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(c, x, y, w, h);
+    ctx.restore();
+  }
+
+  // 金屬立柱、鎖點、燈條與前緣軌道
+  function drawFrame() {
+    const g = glassRect(), w = 0.24 * S;
+    const chrome = (x0, y0, x1, y1) => grad(x0, y0, x1, y1, ['#6F7C9C', '#FFFFFF', '#C3CEE3', '#7A86A8']);
+    ctx.save();
+    for (const x of [g.x - w * 0.55, g.x + g.w - w * 0.45]) {
+      box(x, g.y - 0.08 * S, w, g.h + 0.16 * S, w / 2, chrome(x, 0, x + w, 0));
+      for (const t of [0.04, 0.5, 0.96]) {
+        const y = g.y + g.h * t;
+        oval(x + w / 2, y, w * 0.3, w * 0.3, ball(x + w / 2, y, w * 0.3, ['#FFFFFF', '#7A86A8']));
+        ctx.fillStyle = '#4E5878';
+        ctx.fillRect(x + w * 0.32, y - 1, w * 0.36, 2);
+      }
+    }
+    for (const y of [g.y - 0.1 * S, g.y + g.h - 0.1 * S]) box(g.x - 0.1 * S, y, g.w + 0.2 * S, 0.2 * S, 0.1 * S, chrome(0, y, 0, y + 0.2 * S));
+    glow('#FFF4C2', 16);
+    box(g.x + 0.5 * S, g.y + 0.12 * S, g.w - S, 0.07 * S, 4, '#FFFBE0');
+    ctx.restore();
+  }
+
+  function drawCabinet() {
+    const l = cx - 3.35 * S, r = cx + 3.35 * S;
+    const top = cy - 7.05 * S, bottom = cy + (0.2 + deckH + baseH) * S;
+    ctx.save();
+    // 地面投影（正面置中）
+    oval(cx, bottom + 0.04 * S, 3.65 * S, 0.2 * S, 'rgba(90,45,85,0.28)');
+    // 正面箱體外殼
+    box(l, top, r - l, bottom - top, 12, grad(l, 0, r, 0, ['#6DB2E0', '#BFE9FF', '#CFF0FF', '#BFE9FF', '#6DB2E0']));
+    glow('#FF6FA8', 16);
+    ctx.strokeStyle = '#FF6FA8';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+
+    // 招牌燈箱（含計時與分數）
+    const sy = cy - 6.9 * S, sh = 1.05 * S;
+    ctx.save();
+    glow('#FFF4C2', 12);
+    box(cx - 3.05 * S, sy, 6.1 * S, sh, 0.25 * S, grad(0, sy, 0, sy + sh, ['#FFFDF0', '#FFF4C2', '#FFD98A']));
+    ctx.restore();
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${Math.round(S * 0.32)}px sans-serif`;
+    ctx.fillStyle = '#FF4D88';
+    ctx.fillText('CANDY CLAW', cx, sy + sh * 0.52, 2.5 * S);
+    ctx.restore();
+    for (const s of [-1, 1]) icon('star', cx + s * 1.4 * S, sy + sh * 0.5, 0.3 * S, '#FF4D88');
+    drawMarquee(cx - 3.2 * S, sy - 0.08 * S, 6.4 * S, sh + 0.16 * S);
+  }
+
+  function drawLCD(x, label, value, hot) {
+    const y = cy - 6.72 * S, w = 1.25 * S, h = 0.7 * S;
+    box(x - w / 2, y, w, h, 7, hot ? '#7A1030' : '#181C2E', '#FF6FA8', 2);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#BFE9FF';
+    ctx.font = `700 ${Math.round(S * 0.17)}px sans-serif`;
+    ctx.fillText(label, x, y + h * 0.24);
+    glow(hot ? '#FF4D6D' : '#FFD166', 10);
+    ctx.fillStyle = hot ? '#FFD9E8' : '#FFD166';
+    ctx.font = `900 ${Math.round(S * 0.34)}px monospace`;
+    ctx.fillText(value, x, y + h * 0.66);
+    ctx.restore();
+  }
+
+  // 斜面操作台 + 底座
+  function drawDeck() {
+    const t = cy + 0.15 * S, f = cy + (0.2 + deckH) * S, b = f + baseH * S;
+    ctx.save();
+    poly([[cx - 3.2 * S, t], [cx + 3.2 * S, t], [cx + 3.5 * S, f], [cx - 3.5 * S, f]], grad(0, t, 0, f, ['#8E3A68', '#E66A9F', '#FFA9C9']));
+    poly([[cx - 2.95 * S, t + 0.12 * S], [cx + 2.95 * S, t + 0.12 * S], [cx + 3.2 * S, f - 0.15 * S], [cx - 3.2 * S, f - 0.15 * S]], grad(0, t, 0, f, ['#232946', '#3A4470']), '#BFE9FF', 1.5);
+    box(cx - 3.5 * S, f, 7 * S, 0.14 * S, 4, grad(0, f, 0, f + 0.14 * S, ['#FFFFFF', '#AFC3DA']));
+    box(cx - 3.3 * S, f + 0.14 * S, 6.6 * S, b - f - 0.18 * S, 8, grad(0, f, 0, b, ['#F58AB5', '#B8336A']));
+    // 投幣孔造型（取代原本的設定鈕，無設定字樣）
+    const g = gearRect(), py = g.y;
+    const cw = g.w * 0.62, ch = g.h * 1.18;
+    const coinX = g.x + (g.w - cw) * 0.5, coinY = g.y + (g.h - ch) * 0.5;
+    // 金屬面板外框
+    box(coinX, coinY, cw, ch, 9, grad(coinX, coinY, coinX + cw, coinY + ch, ['#F8FAFC', '#B0BBD1', '#6E7A96']), '#4A556E', 2);
+    // 內凹框
+    box(coinX + cw * 0.12, coinY + ch * 0.12, cw * 0.76, ch * 0.76, 6, grad(0, coinY, 0, coinY + ch, ['#CBD5E1', '#94A3B8']), '#64748B', 1);
+    // 垂直投幣縫
+    const slotW = cw * 0.13, slotH = ch * 0.48;
+    const slotX = coinX + cw * 0.38 - slotW * 0.5, slotY = coinY + ch * 0.5 - slotH * 0.5;
+    box(slotX - 2, slotY - 2, slotW + 4, slotH + 4, 3, '#475569', '#E2E8F0', 1);
+    box(slotX, slotY, slotW, slotH, 2, '#0F172A', '#1E293B', 1);
+    // 右側紅色退幣鈕
+    const btnX = coinX + cw * 0.69, btnY = coinY + ch * 0.5, btnR = cw * 0.14;
+    ctx.save();
+    glow('#FF6FA8', 6);
+    oval(btnX, btnY, btnR, btnR * 1.15, ball(btnX, btnY, btnR * 1.2, ['#FFE4EC', '#FF4D79', '#B81D46']));
+    ctx.restore();
+    // 角落螺絲
+    for (const [sx, sy] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) {
+      oval(coinX + cw * sx, coinY + ch * sy, 2.2, 2.2, '#475569');
+    }
+    drawArt(art.decal, cx + 0.15 * S, f + (baseH - 0.95) * S, 1.3 * S, 0.65 * S, 0.9);
+    drawArt(art.decal, cx - 1.05 * S, f - 1.15 * S, 2.1 * S, 1.05 * S, 0.55);
+    // 喇叭孔
+    for (let i = 0; i < 12; i++) oval(cx + 0.35 * S + (i % 4) * 0.2 * S, py + 0.14 * S + Math.floor(i / 4) * 0.19 * S, 0.055 * S, 0.055 * S, '#5A1838');
+    // 台面燈
+    const lamps = ['#FFF4C2', '#FF6FA8', '#BFE9FF'];
+    for (let i = 0; i < 3; i++) {
+      const on = Math.floor(globalTime / 0.3) % 3 === i;
+      ctx.save();
+      if (on) glow(lamps[i], 14);
+      oval(cx + (i - 1) * 0.38 * S, t + 0.45 * S, 0.1 * S, 0.07 * S, on ? lamps[i] : '#59618C');
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawMarquee(x, y, w, h) {
+    const colors = ['#FFF4C2', '#FF6FA8', '#FFD166'];
+    const step = Math.floor(globalTime / 0.12);
+    const nx = Math.round(w / 24), ny = Math.round(h / 24);
+    const pts = [];
+    for (let i = 0; i < nx; i++) pts.push([x + w * i / nx, y]);
+    for (let i = 0; i < ny; i++) pts.push([x + w, y + h * i / ny]);
+    for (let i = 0; i < nx; i++) pts.push([x + w - w * i / nx, y + h]);
+    for (let i = 0; i < ny; i++) pts.push([x, y + h - h * i / ny]);
+    ctx.save();
+    pts.forEach((p, i) => {
+      const c = colors[((i - step) % 3 + 3) % 3];
+      glow(c, 14);
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], Math.min(5, S * 0.09), 0, Math.PI * 2);
+      ctx.fillStyle = c;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  function drawInterior() {
+    const g = glassRect();
+    ctx.save();
+    box(g.x, g.y, g.w, g.h, 14, grad(0, g.y, 0, g.y + g.h, ['#1F2850', '#35437A', '#4A5690']));
+    ctx.clip();
+    ctx.globalAlpha = 0;
+    for (let i = -g.h; i < g.w; i += S * 0.7) {
+      ctx.beginPath();
+      ctx.moveTo(g.x + i, g.y + g.h);
+      ctx.lineTo(g.x + i + g.h, g.y);
+      ctx.lineTo(g.x + i + g.h + S * 0.3, g.y);
+      ctx.lineTo(g.x + i + S * 0.3, g.y + g.h);
+      ctx.fillStyle = grad(0, g.y, 0, g.y + g.h, ['#FF9BB8', '#BFE9FF']);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ---- SVG 向量布偶：每種配色產生一次，烘焙成點陣快取 ----
+  const spriteCache = {};
+  const el = (cx0, cy0, rx, ry, fill, rot = 0) =>
+    `<ellipse cx="${cx0}" cy="${cy0}" rx="${rx}" ry="${ry}" fill="${fill}" transform="rotate(${rot} ${cx0} ${cy0})"/>`;
+  const stitch = (d) => `<path d="${d}" fill="none" stroke="#3b2a24" stroke-opacity=".45" stroke-width="3" stroke-dasharray="6 6" stroke-linecap="round"/>`;
+
+  function svgDoc(body, seed) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-130 -170 260 300" width="390" height="450">${body(seed)}</svg>`;
+  }
+
+  function defs(seed, main, light, dark) {
+    const rg = (id, c) => `<radialGradient id="${id}" cx=".4" cy=".32" r=".75"><stop offset="0" stop-color="${c}"/><stop offset=".65" stop-color="${c}"/><stop offset="1" stop-color="${c}" style="stop-color:color-mix(in srgb, ${c} 62%, #1b1030)"/></radialGradient>`;
+    return `<defs>${rg('m', main)}${rg('l', light)}${rg('k', dark)}
+      </defs>`;
+  }
+
+  function bodySVG(type, c) {
+    const M = 'url(#m)', L = 'url(#l)', K = 'url(#k)';
+    let back = '';
+    for (const s of [-1, 1]) {
+      if (type === 'bear' || type === 'panda') back += el(s * 64, -68, 33, 33, type === 'panda' ? K : M) + el(s * 64, -68, 16, 16, type === 'panda' ? K : L);
+      if (type === 'rabbit') back += el(s * 38, -108, 24, 58, M, s * 12) + el(s * 38, -106, 11, 40, L, s * 12);
+      if (type === 'cat') back += `<path d="M${s * 90} -20 Q${s * 82} -130 ${s * 62} -112 L${s * 20} -74Z" fill="${M}"/><path d="M${s * 74} -52 L${s * 66} -94 L${s * 40} -72Z" fill="${L}"/>`;
+      if (type === 'pig') back += `<path d="M${s * 82} -30 L${s * 76} -108 L${s * 28} -76Z" fill="${K}"/>`;
+      if (type === 'frog') back += el(s * 46, -76, 35, 35, M);
+      if (type === 'elephant') back += el(s * 92, -16, 36, 58, K, s * 12) + el(s * 94, -14, 20, 40, L, s * 12);
+    }
+    if (type === 'chick') back += el(-12, -96, 10, 28, M, -30) + el(14, -98, 10, 30, M, 25);
+    let limbs = '';
+    for (const s of [-1, 1]) limbs += el(s * 46, 76, 30, 21, K, s * -12) + el(s * 90, 24, 21, 33, type === 'panda' || type === 'penguin' ? K : M, s * -30);
+    let front = el(0, 0, 95, 85, M);
+    if (type === 'penguin') front += `<path d="M0 -56C30 -82 78 -50 66 0C80 56 34 80 0 80C-34 80 -80 56 -66 0C-78 -50 -30 -82 0 -56Z" fill="${L}"/>`;
+    else front += el(0, 36, 55, 42, L);
+    if (type === 'dog') for (const s of [-1, 1]) front += el(s * 82, -30, 24, 52, K, s * -18);
+    return (seed) => defs(seed, ...c) + `<g>${back}${limbs}${front}</g>` + stitch('M0 -82 Q5 -62 0 -46') + stitch('M-30 68 Q0 80 30 68');
+  }
+
+  function faceSVG(type, c) {
+    const eye = (x, y, r = 11) => el(x, y, r, r, '#17131f') + el(x - r * 0.3, y - r * 0.35, r * 0.32, r * 0.32, '#fff');
+    let p = '';
+    if (type === 'panda') p += el(-33, -14, 23, 28, 'url(#k)', 30) + el(33, -14, 23, 28, 'url(#k)', -30);
+    if (type === 'frog') p += eye(-46, -78, 16) + eye(46, -78, 16);
+    else p += eye(-32, -15) + eye(32, -15);
+    if (type === 'penguin' || type === 'chick') p += `<path d="M-19 4Q0 -8 19 4Q8 24 0 24Q-8 24 -19 4Z" fill="#f0a030"/><path d="M-19 5Q0 13 19 5" fill="none" stroke="#b86a18" stroke-width="3"/>`;
+    else if (type === 'pig') p += el(0, 12, 27, 19, 'url(#k)') + el(-10, 12, 5, 8, '#6e2f42') + el(10, 12, 5, 8, '#6e2f42');
+    else if (type === 'elephant') p += `<path d="M-17 -2C-14 30 -22 58 8 62C28 64 30 42 16 42C14 50 4 50 6 36C10 22 17 14 17 -2Z" fill="url(#m)" stroke="#000" stroke-opacity=".18" stroke-width="3"/>`;
+    else if (type === 'frog') p += `<path d="M-40 6Q0 26 40 6" fill="none" stroke="#2c4a22" stroke-width="5" stroke-linecap="round"/>`;
+    else p += el(0, 14, 30, 22, 'url(#l)') + el(0, 5, 12, 8, '#3b2a24') + stitch('M0 12 L0 30');
+    if (type === 'cat') for (const s of [-1, 1]) p += `<path d="M${s * 34} 10L${s * 72} 4M${s * 34} 20L${s * 70} 26" stroke="#3b2a24" stroke-opacity=".5" stroke-width="2.5"/>`;
+    for (const s of [-1, 1]) p += el(s * 57, 10, 14, 9, 'rgba(230,90,120,.3)');
+    return (seed) => defs(seed, ...c) + p;
+  }
+
+  function backSVG(type, c) {
+    let p = stitch('M0 -78 Q-6 0 0 78') + el(0, 46, 26, 24, 'url(#l)');
+    p += '<rect x="28" y="-20" width="30" height="20" rx="3" fill="#fff4c2"/><path d="M33 -13h20M33 -7h13" stroke="#b08a50" stroke-width="2.5"/>';
+    return (seed) => defs(seed, ...c) + `<g>${el(0, 0, 80, 74, 'url(#m)')}</g>${p}`;
+  }
+
+  function bake(maker, seed) {
+    const canvasCache = document.createElement('canvas');
+    canvasCache.width = 260;
+    canvasCache.height = 300;
+    const img = new Image();
+    img.onload = () => {
+      canvasCache.getContext('2d').drawImage(img, 0, 0, 260, 300);
+      canvasCache.ready = true;
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgDoc(maker, seed));
+    return canvasCache;
+  }
+
+  function getSprite(type, color) {
+    const key = type + color;
+    if (!spriteCache[key]) {
+      const c = COLORS[type][color], seed = DOLL_TYPES.indexOf(type) * 3 + color + 1;
+      spriteCache[key] = { body: bake(bodySVG(type, c), seed), face: bake(faceSVG(type, c), seed), back: bake(backSVG(type, c), seed) };
+    }
+    return spriteCache[key];
+  }
+
+  function paintDoll(d, x, bottomY, R, bright) {
+    const sp = getSprite(d.type, d.color);
+    const put = (img) => { if (img.ready) ctx.drawImage(img, -1.3 * R, -1.7 * R, 2.6 * R, 3 * R); };
+    ctx.save();
+    ctx.translate(x, bottomY);
+    ctx.scale(1 / Math.sqrt(d.squash), d.squash);
+    ctx.translate(0, -R * 0.84);
+    ctx.save();
+    ctx.rotate(d.roll);
+    put(sp.body);
+    const facing = Math.cos(d.pitch);
+    if (facing <= 0.15) put(sp.back);
+    else {
+      ctx.translate(0, Math.sin(d.pitch) * R * 0.5);
+      ctx.scale(1, facing);
+      put(sp.face);
+    }
+    ctx.restore();
+    // 固定方向的箱內光影（不隨玩偶翻轉）
+    const g = ctx.createRadialGradient(-R * 0.3, -R * 0.5, R * 0.1, 0, 0, R * 0.95);
+    g.addColorStop(0, 'rgba(255,240,205,0.20)');
+    g.addColorStop(0.55, `rgba(20,14,45,${(1 - bright) * 0.6})`);
+    g.addColorStop(1, `rgba(20,14,45,${0.22 + (1 - bright) * 0.5})`);
+    oval(0, 0, R * 0.86, R * 0.77, g);
+    ctx.restore();
+  }
+
+  function softShadow(x, y, rx, inner, outer) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, 0.4);
+    const g = ctx.createRadialGradient(0, 0, rx * 0.5, 0, 0, rx * 1.3);
+    g.addColorStop(0, `rgba(8,10,22,${outer})`);
+    g.addColorStop(1, 'rgba(8,10,22,0)');
+    oval(0, 0, rx * 1.3, rx * 1.3, g);
+    oval(0, 0, rx * 0.8, rx * 0.8, `rgba(8,10,22,${inner})`);
+    ctx.restore();
+  }
+
+  function drawShadow(d) {
+    const f = project(d.x, 0, d.z);
+    const grounded = d.y < 0.1;
+    const k = grounded ? 0.85 : clamp(1 - d.y * 0.18, 0.35, 1);
+    const fade = grounded ? 1 : k;
+    const dx = d === claw.grabbedDoll ? swingOffset().dx : 0;
+    softShadow(f.sx + dx, f.sy, d.r * S * f.k * k * 1.1, (grounded ? 0.5 : 0.45) * fade, 0.18 * fade);
+  }
+
+  function drawDoll(d) {
+    const held = d === claw.grabbedDoll;
+    const p = project(d.x, held ? claw.y + CLAW_VIS - d.r * 0.8 : d.y + d.r, d.z);
+    const R = d.r * S * p.k * (held ? 0.9 : 1);
+    const o = held ? swingOffset() : { dx: 0, dy: 0 };
+    paintDoll(d, p.sx + o.dx, p.sy + o.dy + R * 0.84, R, clamp(1.03 - d.z * 0.055, 0.78, 1));
+  }
+
+  function drawLightingOverlay() {
+    const top = project(3, BOX.H, BOX.D / 2), gr = glassRect();
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(gr.x, gr.y, gr.w, gr.h, 14);
+    ctx.clip();
+    const g = ctx.createRadialGradient(top.sx, top.sy, 0, top.sx, top.sy, gr.h);
+    g.addColorStop(0, 'rgba(255,244,200,0.20)');
+    g.addColorStop(1, 'rgba(255,244,200,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(gr.x, gr.y, gr.w, gr.h);
+    ctx.restore();
+  }
+
+  function drawFloorAO() {
+    const step = 0.9;
+    for (let x = 0; x < BOX.W; x++) {
+      for (let z = 0; z < BOX.D - 0.01; z += step) {
+        const c = project(x + 0.5, 0, z + step / 2);
+        const g = ctx.createRadialGradient(c.sx, c.sy, 0, c.sx, c.sy, S * c.k * 0.65);
+        g.addColorStop(0, 'rgba(5,8,20,0)');
+        g.addColorStop(1, 'rgba(5,8,20,0.12)');
+        quad([[x, 0, z], [x + 1, 0, z], [x + 1, 0, z + step], [x, 0, z + step]], g, 'transparent');
+      }
+    }
+  }
+
+  function quad(pts, fill, stroke = 'rgba(255,255,255,0.3)') {
+    ctx.beginPath();
+    pts.forEach((q, i) => {
+      const p = project(q[0], q[1], q[2]);
+      if (i) ctx.lineTo(p.sx, p.sy);
+      else ctx.moveTo(p.sx, p.sy);
+    });
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  function drawRoom() {
+    const { W: w, H: h, D } = BOX;
+    const far = project(0, 0, D).sy;
+    const tl = project(0, 5.6, D), br = project(w, 0, D);
+    quad([[0,0,D],[w,0,D],[w,h,D],[0,h,D]], '#46548C');
+    drawArt(art.mural, tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
+    for (const x of [0, w]) quad([[x,0,0],[x,0,D],[x,h,D],[x,h,0]], 'rgba(127,170,235,0.22)');
+    quad([[0,0,0],[w,0,0],[w,0,D],[0,0,D]], grad(0, far, 0, cy, ['#39436E', '#7C8BC4']));
+    for (let x = 1; x < w; x++) quad([[x,0,0],[x,0,D]], 'transparent', 'rgba(255,255,255,0.14)');
+    for (let z = 0.9; z < D; z += 0.9) quad([[0,0,z],[w,0,z]], 'transparent', 'rgba(255,255,255,0.14)');
+    drawFloorAO();
+    quad([[0,0,0],[EXIT.xMax,0,0],[EXIT.xMax,0,EXIT.zMax],[0,0,EXIT.zMax]], '#080A14', '#FF6FA8');
+  }
+
+  function drawExitWall(isBack) {
+    const x = EXIT.xMax, z = EXIT.zMax;
+    const a = isBack ? [0, z] : [x, 0];
+    quad([[a[0],0,a[1]],[x,0,z],[x,WALL_H,z],[a[0],WALL_H,a[1]]], 'rgba(255,170,205,0.4)', '#FFD9E8');
+  }
+
+  function drawLandingRing() {
+    const p = project(claw.x, 0, claw.z);
+    const color = findGrabCandidate() ? '#FFD166' : '#9AA3B8';
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([6, 4]);
+    glow(color, 8);
+    ctx.beginPath();
+    ctx.ellipse(p.sx, p.sy, 0.55 * S * p.k, 0.15 * S * p.k, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawClaw(part) {
+    const isBack = part === 'back';
+    const sw = swingOffset();
+    const rail = sw.rail, hub = sw.hub;
+    const railL = project(0.05, 5.2, claw.z).sx, railR = project(5.95, 5.2, claw.z).sx;
+    const u = S * hub.k;
+    const hx = hub.sx + sw.dx, hy = hub.sy + sw.dy;
+    ctx.save();
+    if (isBack) {
+    box(railL, rail.sy - 4, railR - railL, 8, 4, grad(0, rail.sy - 4, 0, rail.sy + 4, ['#FFFFFF', '#FFD9E8', '#E891B8']));
+    for (const x of [railL, railR]) oval(x, rail.sy, 7, 7, ball(x, rail.sy, 7, ['#FFFFFF', '#FF6FA8']));
+    ctx.beginPath();
+    ctx.moveTo(rail.sx, rail.sy);
+    ctx.bezierCurveTo(rail.sx, rail.sy + sw.L * 0.4, hx - Math.sin(sw.th) * sw.L * 0.3, hy - Math.cos(sw.th) * sw.L * 0.3, hx, hy);
+    ctx.strokeStyle = '#D5DCE8';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    box(rail.sx - 0.28 * u, rail.sy - 0.16 * u, 0.56 * u, 0.32 * u, 6, grad(0, rail.sy - 0.16 * u, 0, rail.sy + 0.16 * u, ['#FF9BB8', '#E04884']));
+
+    }
+
+    const a1 = lerp(0.6, 1.05, claw.openAngle);   // 上段外張
+    const a2 = lerp(-0.55, -0.1, claw.openAngle); // 下段內收
+    ctx.lineCap = 'round';
+    const drag = clamp(claw.swingVel * 0.12, -0.25, 0.25) * claw.swingGain;
+    for (const s of isBack ? [0] : [-1, 1]) {
+      const b1 = a1 - s * sw.th * 0.5, b2 = a2 - s * drag; // 爪尖拖尾
+      const ex = hx + s * Math.sin(b1) * 0.38 * u;
+      const ey = hy + (s ? Math.cos(b1) * 0.38 : 0.3) * u;
+      const tx = ex + s * Math.sin(b2) * 0.42 * u - (s ? 0 : drag * 0.3 * u);
+      const ty = ey + (s ? Math.cos(b2) * 0.42 : 0.42) * u;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy);
+      ctx.quadraticCurveTo((hx + ex) / 2 + s * 0.08 * u, (hy + ey) / 2 - 0.08 * u, ex, ey);
+      ctx.quadraticCurveTo(ex + s * 0.1 * u, (ey + ty) / 2, tx, ty);
+      ctx.strokeStyle = isBack ? '#4E5878' : '#8D99B5';
+      ctx.lineWidth = 0.11 * u;
+      ctx.stroke();
+      ctx.strokeStyle = isBack ? '#A9B4CC' : '#F1F5F9';
+      ctx.lineWidth = 0.065 * u;
+      ctx.stroke();
+      oval(ex, ey, 0.06 * u, 0.06 * u, ball(ex, ey, 0.06 * u, ['#FFFFFF', '#FF9BB8']));
+    }
+    if (isBack) { ctx.restore(); return; }
+    oval(hx, hy, 0.16 * u, 0.16 * u, ball(hx, hy, 0.16 * u, ['#FFD9E8', '#FF6FA8', '#D6417E']));
+    ctx.strokeStyle = '#FFF4C2';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    if (claw.grabbedDoll) { // 拎著東西時繩圈捲起（成敗都畫，不提前洩漏結果）
+      ctx.strokeStyle = '#D5DCE8';
+      ctx.lineWidth = 1.2;
+      for (const off of [0.21, 0.28]) {
+        ctx.beginPath();
+        ctx.ellipse(hx, hy - off * u, 0.09 * u, 0.035 * u, sw.th, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawFrontGlass() {
+    const g = glassRect();
+    ctx.save();
+    box(g.x, g.y, g.w, g.h, 14, grad(g.x, g.y, g.x + g.w, g.y + g.h, ['rgba(255,255,255,0.14)', 'rgba(191,233,255,0.04)', 'rgba(127,200,240,0.13)']), 'rgba(255,255,255,0.75)', 1.5);
+    ctx.clip();
+    for (const [at, width] of [[0.12, 0.12], [0.68, 0.06]]) {
+      const x = g.x + g.w * at;
+      ctx.beginPath();
+      ctx.moveTo(x + g.w * 0.18, g.y);
+      ctx.lineTo(x + g.w * (0.18 + width), g.y);
+      ctx.lineTo(x + g.w * (width - 0.1), g.y + g.h);
+      ctx.lineTo(x - g.w * 0.1, g.y + g.h);
+      ctx.fillStyle = grad(0, g.y, 0, g.y + g.h, ['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)']);
+      ctx.fill();
+    }
+    ctx.fillStyle = grad(0, g.y, 0, g.y + 0.45 * S, ['rgba(5,8,20,0.55)', 'rgba(5,8,20,0)']);
+    ctx.fillRect(g.x, g.y, g.w, 0.45 * S);
+    // 菲涅爾：四邊反射帶
+    const e = 0.35 * S, on = 'rgba(210,235,255,0.18)', off = 'rgba(210,235,255,0)';
+    for (const [x, y, w, h, x0, y0, x1, y1] of [
+      [g.x, g.y, g.w, e, 0, g.y, 0, g.y + e],
+      [g.x, g.y + g.h - e, g.w, e, 0, g.y + g.h, 0, g.y + g.h - e],
+      [g.x, g.y, e, g.h, g.x, 0, g.x + e, 0],
+      [g.x + g.w - e, g.y, e, g.h, g.x + g.w, 0, g.x + g.w - e, 0]
+    ]) {
+      ctx.fillStyle = grad(x0, y0, x1, y1, [on, off]);
+      ctx.fillRect(x, y, w, h);
+    }
+    // 燈箱鏡像
+    oval(cx, g.y + g.h - 0.5 * S, 2.4 * S, 0.3 * S, 'rgba(255,244,194,0.10)');
+    // 跑馬燈倒影
+    const colors = ['255,244,194', '255,111,168', '255,209,102'];
+    const step = Math.floor(globalTime / 0.12);
+    ctx.lineWidth = 3;
+    [[0.08, 0.14], [0.05, 0.45], [0.09, 0.78], [0.92, 0.2], [0.95, 0.55], [0.9, 0.84]].forEach(([u, v], i) => {
+      ctx.strokeStyle = `rgba(${colors[((i - step) % 3 + 3) % 3]},0.06)`;
+      ctx.beginPath();
+      ctx.arc(g.x + g.w * u, g.y + g.h * v, 0.22 * S, -1.2, 1.6);
+      ctx.stroke();
+    });
+    // 左上角水氣
+    const mx = g.x + 0.8 * S, my = g.y + 0.8 * S;
+    const mist = ctx.createRadialGradient(mx, my, 0, mx, my, 1.3 * S);
+    mist.addColorStop(0, 'rgba(255,255,255,0.08)');
+    mist.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = mist;
+    ctx.fillRect(g.x, g.y, 2.3 * S, 2.3 * S);
+    ctx.restore();
+  }
+
+  function drawTray() {
+    const y = cy + (0.48 + deckH) * S, h = (baseH - 0.45) * S;
+    const x = cx - 3.05 * S, w = 3.1 * S;
+    ctx.save();
+    glow('#FF6FA8', 10);
+    box(x, y, w, h, 12, grad(0, y, 0, y + h, ['#05060D', '#232946']), '#FF6FA8', 2.5);
+    ctx.restore();
+    box(x + 5, y + h - 0.2 * S, w - 10, 0.15 * S, 6, grad(0, y + h - 0.2 * S, 0, y + h, ['#FFE59A', '#D9A62E']));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    dolls.filter((d) => d.inTray).forEach((d, i) => {
+      const col = i % 8, tier = Math.floor(i / 8);
+      paintDoll(d, x + 0.3 * S + col * 0.36 * S, y + h - (0.08 + tier * 0.2) * S, d.r * 0.46 * S, 1);
+    });
+    ctx.restore();
+    poly([[x, y], [x + w, y], [x + w - 0.12 * S, y + 0.14 * S], [x + 0.12 * S, y + 0.14 * S]], 'rgba(191,233,255,0.35)');
+  }
+
+  function drawHUD() {
+    const urgent = timeLeft <= 10 && !gameOver;
+    drawLCD(cx - 2.25 * S, 'TIME', String(Math.ceil(timeLeft)).padStart(2, '0'), urgent && Math.sin(globalTime * 14) > -0.3);
+    const bounce = Math.sin(scoreBounce * Math.PI) * 0.25;
+    ctx.save();
+    ctx.translate(cx + 2.25 * S, cy - 6.37 * S);
+    ctx.scale(1 + bounce, 1 + bounce);
+    ctx.translate(-(cx + 2.25 * S), -(cy - 6.37 * S));
+    drawLCD(cx + 2.25 * S, 'SCORE', String(score).padStart(2, '0'), false);
+    ctx.restore();
+
+    // 搖桿：橢圓底座 + 立桿 + 球頭
+    const j = ui.joy, r = j.r;
+    const kx = j.x + joyInput.vecX * r * 0.55;
+    const ky = j.y - r * 0.75 - joyInput.vecZ * r * 0.3;
+    ctx.save();
+    oval(j.x, j.y + r * 0.14, r, r * 0.55, '#10121F');
+    oval(j.x, j.y, r, r * 0.55, grad(0, j.y - r * 0.55, 0, j.y + r * 0.55, ['#F1F5F9', '#8D99B5']));
+    oval(j.x, j.y, r * 0.68, r * 0.36, '#232946');
+    ctx.fillStyle = '#FFF4C2';
+    ctx.font = `700 ${Math.round(r * 0.2)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    [[0, -0.44, 0], [0, 0.44, Math.PI], [-0.83, 0, -Math.PI / 2], [0.83, 0, Math.PI / 2]].forEach(([u, v, rot]) => {
+      icon('arrow', j.x + u * r, j.y + v * r, r * 0.24, '#FFF4C2', rot);
+    });
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#8D99B5';
+    ctx.lineWidth = r * 0.22;
+    ctx.beginPath();
+    ctx.moveTo(j.x, j.y);
+    ctx.lineTo(kx, ky);
+    ctx.stroke();
+    ctx.strokeStyle = '#F1F5F9';
+    ctx.lineWidth = r * 0.08;
+    ctx.stroke();
+    oval(kx, ky, r * 0.44, r * 0.44, ball(kx, ky, r * 0.44, ['#FFFFFF', '#FF6FA8', '#B8336A']));
+    ctx.restore();
+
+    // 街機圓柱按鈕
+    const bt = ui.btn, br = bt.r;
+    const press = Math.max(btnPressAnim, btnHeld === null ? 0 : 1) * 6;
+    const off = gameState !== STATE.IDLE || cooldown > 0 || gameOver;
+    const capY = bt.y - br * 0.28 + press;
+    ctx.save();
+    oval(bt.x, bt.y + br * 0.2, br * 1.18, br * 0.72, '#10121F');
+    oval(bt.x, bt.y + br * 0.08, br * 1.14, br * 0.68, grad(0, bt.y - br * 0.6, 0, bt.y + br * 0.7, ['#F1F5F9', '#7B86A8']));
+    ctx.fillStyle = off ? '#64748B' : '#B8336A';
+    ctx.beginPath();
+    ctx.ellipse(bt.x, bt.y + br * 0.05, br * 0.92, br * 0.54, 0, 0, Math.PI);
+    ctx.ellipse(bt.x, capY, br * 0.92, br * 0.54, 0, Math.PI, 0, true);
+    ctx.fill();
+    if (press > 0) glow('#FF6FA8', 24);
+    oval(bt.x, capY, br * 0.92, br * 0.54, ball(bt.x, capY, br, off ? ['#E2E8F0', '#94A3B8', '#64748B'] : ['#FFF4C2', '#FF6FA8', '#E04884']));
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `900 ${Math.round(br * 0.46)}px "Arial Rounded MT Bold", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('GRAB', bt.x, capY + 1, br * 1.5);
+    ctx.restore();
+  }
+
+  function drawParticlesAndPopups() {
+    for (const p of particles) {
+      ctx.save();
+      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    for (const pop of popups) {
+      ctx.save();
+      ctx.globalAlpha = clamp(pop.life, 0, 1);
+      ctx.font = '800 22px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#1B1F33';
+      ctx.lineWidth = 4;
+      ctx.strokeText(pop.text, pop.x, pop.y);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
+    }
+  }
+
+  function drawGameOver() {
+    if (!gameOver) return;
+    const caughtDolls = dolls.filter((d) => d.inTray);
+    const cols = 5;
+    const rows = caughtDolls.length ? Math.min(3, Math.ceil(caughtDolls.length / cols)) : 0;
+    const shelfH = caughtDolls.length ? rows * 48 + 20 : 44;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(27,31,51,0.72)';
+    ctx.fillRect(0, 0, W, H);
+
+    // 卡片
+    const cw = Math.min(350, W - 36);
+    const ch = 278 + shelfH;
+    const cxCard = W * 0.5 - cw * 0.5;
+    const cyCard = H * 0.5 - ch * 0.5;
+    ctx.fillStyle = '#FFD9E8';
+    ctx.strokeStyle = '#FF6FA8';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(cxCard, cyCard, cw, ch, 26);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#1B1F33';
+    ctx.font = '900 28px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('時間到！', W * 0.5, cyCard + 46);
+
+    ctx.fillStyle = '#FF4D88';
+    ctx.font = '900 42px sans-serif';
+    ctx.fillText(`${score} 隻`, W * 0.5, cyCard + 98);
+
+    const stars = score >= 6 ? 3 : (score >= 3 ? 2 : (score >= 1 ? 1 : 0));
+    for (let i = 0; i < 3; i++) icon('star', W * 0.5 + (i - 1) * 48, cyCard + 136, 40, i < stars ? '#FFB703' : '#C9A8B8');
+
+    // 抓取的布偶展示區
+    const sx = cxCard + 18, sy = cyCard + 168, sw = cw - 36;
+    box(sx, sy, sw, shelfH, 16, 'rgba(255,255,255,0.68)', '#FFA9C9', 2);
+    if (caughtDolls.length === 0) {
+      ctx.fillStyle = '#8C5E74';
+      ctx.font = '700 15px sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('這次還沒有抓到布偶，再試一次吧！', W * 0.5, sy + shelfH * 0.5);
+    } else {
+      const cellW = (sw - 16) / cols;
+      const cellH = 48;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(sx, sy, sw, shelfH, 16);
+      ctx.clip();
+      caughtDolls.slice(0, cols * 3).forEach((d, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const dx = sx + 8 + cellW * (col + 0.5);
+        const dy = sy + 12 + cellH * (row + 0.88);
+        const preview = { type: d.type, color: d.color, roll: 0, pitch: 0, squash: 1 };
+        paintDoll(preview, dx, dy, 21, 1);
+      });
+      ctx.restore();
+    }
+
+    // 再玩一次按鈕
+    const rp = ui.replay;
+    rp.x = W * 0.5 - rp.w * 0.5;
+    rp.y = sy + shelfH + 22;
+    ctx.fillStyle = '#FF6FA8';
+    ctx.beginPath();
+    ctx.roundRect(rp.x, rp.y, rp.w, rp.h, 29);
+    ctx.fill();
+    ctx.strokeStyle = '#FFF4C2';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 22px sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('再玩一次', W * 0.5, rp.y + rp.h * 0.52);
+    ctx.restore();
+  }
+
+  function render() {
+    // 活潑馬卡龍漸進色背景＋動態光影
+    const t = globalTime * 0.55;
+    const bx = W * 0.5 + Math.cos(t) * W * 0.25;
+    const by = H * 0.25 + Math.sin(t * 0.8) * H * 0.12;
+    const bg = ctx.createLinearGradient(0, 0, W * (0.4 + 0.3 * Math.sin(t * 0.6)), H);
+    bg.addColorStop(0, '#FF9BB8');
+    bg.addColorStop(0.35, '#FFD08A');
+    bg.addColorStop(0.68, '#FFE8A3');
+    bg.addColorStop(1, '#8EC5FC');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 柔和動態光斑
+    ctx.save();
+    const g1 = ctx.createRadialGradient(bx, by, 10, bx, by, Math.max(W, H) * 0.55);
+    g1.addColorStop(0, 'rgba(255,255,255,0.48)');
+    g1.addColorStop(0.5, 'rgba(255,244,194,0.16)');
+    g1.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, W, H);
+
+    const bx2 = W * 0.82 - Math.sin(t * 0.9) * W * 0.22;
+    const by2 = H * 0.78 + Math.cos(t * 0.7) * H * 0.1;
+    const g2 = ctx.createRadialGradient(bx2, by2, 10, bx2, by2, Math.max(W, H) * 0.45);
+    g2.addColorStop(0, 'rgba(255,155,210,0.36)');
+    g2.addColorStop(1, 'rgba(255,155,210,0)');
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    drawCabinet();
+    drawInterior();
+    drawRoom();
+    drawLightingOverlay();
+    const list = [];
+    for (const d of dolls) {
+      if (d.inTray || d.fallingOut) continue;
+      drawShadow(d);
+      list.push({ key: d.z - d.y * 0.35, draw: () => drawDoll(d) });
+    }
+    list.push({ key: EXIT.zMax, draw: () => drawExitWall(true) });
+    list.push({ key: 0.5, draw: () => drawExitWall(false) });
+    // 後爪排在目標布偶之後、前爪排在之前，形成「抱住」的前後關係
+    const target = claw.grabbedDoll || (gameState === STATE.DROP || gameState === STATE.CLOSE ? findGrabCandidate() : null);
+    const tk = target ? target.z - target.y * 0.35 : null;
+    list.push({ key: target ? tk + 0.001 : claw.z - 0.4, draw: () => drawClaw('back') });
+    list.push({ key: target ? tk - 0.001 : claw.z - 0.5, draw: () => drawClaw('front') });
+    list.sort((a, b) => b.key - a.key);
+    for (const item of list) item.draw();
+    drawLandingRing();
+    ctx.save();
+    const gr = glassRect();
+    ctx.beginPath();
+    ctx.rect(gr.x, gr.y, gr.w, gr.h);
+    ctx.clip();
+    for (const d of dolls) {
+      if (d.fallingOut && !d.inTray) drawDoll(d);
+    }
+    ctx.restore();
+    drawFrontGlass();
+    drawFrame();
+    drawDeck();
+    drawTray();
+    drawParticlesAndPopups();
+    drawHUD();
+    drawGameOver();
+  }
+
+  // ==============================
+  // 6. Pointer Events 與鍵盤輸入
+  // ==============================
+  let btnHeld = null;
+
+  function updateJoyVector(px, py) {
+    const j = ui.joy;
+    const dx = px - j.x;
+    const dy = py - j.y;
+    const dist = Math.hypot(dx, dy);
+    const maxD = j.r;
+    const clampedD = Math.min(dist, maxD);
+    if (dist > 0.001) {
+      joyInput.vecX = (dx / dist) * (clampedD / maxD);
+      joyInput.vecZ = (-dy / dist) * (clampedD / maxD);
+    } else {
+      joyInput.vecX = 0;
+      joyInput.vecZ = 0;
+    }
+  }
+
+  const $ = (id) => document.getElementById(id);
+  const setNum = (v) => { $('num').textContent = $('range').value = clamp(Math.round(v), 6, 30); };
+  function openSettings() {
+    paused = true;
+    joyInput.active = false;
+    joyInput.vecX = joyInput.vecZ = 0;
+    btnHeld = null;
+    for (const k in keys) keys[k] = false;
+    setNum(dollCount);
+    $('settings').hidden = false;
+  }
+  function closeSettings() {
+    paused = false;
+    $('settings').hidden = true;
+  }
+  $('minus').onclick = () => setNum(+$('range').value - 1);
+  $('plus').onclick = () => setNum(+$('range').value + 1);
+  $('range').oninput = () => setNum(+$('range').value);
+  $('cancel').onclick = closeSettings;
+  $('apply').onclick = () => {
+    dollCount = +$('range').value;
+    closeSettings();
+    resetGame();
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    ensureAudio();
+    const x = e.clientX;
+    const y = e.clientY;
+
+    const gr = gearRect();
+    if (!gameOver && x >= gr.x - 6 && x <= gr.x + gr.w + 6 && y >= gr.y - 8 && y <= gr.y + gr.h + 8) {
+      openSettings();
+      return;
+    }
+
+    if (gameOver) {
+      const rp = ui.replay;
+      if (x >= rp.x && x <= rp.x + rp.w && y >= rp.y && y <= rp.y + rp.h) {
+        resetGame();
+      }
+      return;
+    }
+
+    // 抓取按鈕
+    if (Math.hypot(x - ui.btn.x, y - ui.btn.y) <= ui.btn.r * 1.15) {
+      btnHeld = e.pointerId;
+      triggerGrab();
+      return;
+    }
+
+    // 搖桿底盤
+    if (Math.hypot(x - ui.joy.x, y - ui.joy.y) <= ui.joy.r * 1.25) {
+      joyInput.active = true;
+      joyInput.pointerId = e.pointerId;
+      joyInput.startX = x;
+      joyInput.startY = y;
+      joyInput.rawX = x;
+      joyInput.rawY = y;
+      updateJoyVector(x, y);
+      canvas.setPointerCapture(e.pointerId);
+      return;
+    }
+
+    // 點擊玻璃內：反解最近排，自動移動過去
+    const g = glassRect();
+    if (gameState === STATE.IDLE && x >= g.x && x <= g.x + g.w && y >= g.y && y <= g.y + g.h) {
+      const pos = unprojectFloor(x, y);
+      claw.autoX = clamp(pos.x, 0.55, BOX.W - 0.55);
+      claw.autoZ = clamp(pos.z, 0.55, BOX.D - 0.55);
+      SFX.step();
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!joyInput.active || e.pointerId !== joyInput.pointerId) return;
+    joyInput.rawX = e.clientX;
+    joyInput.rawY = e.clientY;
+    updateJoyVector(e.clientX, e.clientY);
+  });
+
+  function endJoy(e) {
+    if (!joyInput.active || (e.pointerId !== undefined && e.pointerId !== joyInput.pointerId)) return;
+    // 輕點 (位移 < 底盤半徑 20%) 視為微步 0.25 格
+    const moveDist = Math.hypot(joyInput.rawX - joyInput.startX, joyInput.rawY - joyInput.startY);
+    if (moveDist < ui.joy.r * 0.2 && gameState === STATE.IDLE) {
+      const dx = joyInput.startX - ui.joy.x;
+      const dy = joyInput.startY - ui.joy.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 4) {
+        claw.autoX = clamp(claw.x + (dx / len) * 0.25, 0.55, BOX.W - 0.55);
+        claw.autoZ = clamp(claw.z - (dy / len) * 0.25, 0.55, BOX.D - 0.55);
+        SFX.step();
+      }
+    }
+    joyInput.active = false;
+    joyInput.pointerId = null;
+    joyInput.vecX = 0;
+    joyInput.vecZ = 0;
+  }
+
+  const endBtn = (e) => { if (e.pointerId === btnHeld) btnHeld = null; };
+  canvas.addEventListener('pointerup', endBtn);
+  canvas.addEventListener('pointercancel', endBtn);
+  canvas.addEventListener('pointerup', endJoy);
+  canvas.addEventListener('pointercancel', endJoy);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape') { if (paused) closeSettings(); else openSettings(); return; }
+    if (paused) return;
+    keys[e.code] = true;
+    if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      if (gameOver) resetGame();
+      else triggerGrab();
+    }
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  window.addEventListener('resize', resize);
+
+  // ==============================
+  // 7. 主迴圈 (rAF + dt clamp ≤ 1/30)
+  // ==============================
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(1 / 30, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  resize();
+  spawnDolls();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
