@@ -1,0 +1,1776 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>恐龍跳躍大冒險</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      position: fixed;
+      inset: 0;
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      min-height: 100vh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
+      background: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+
+    .pixel-font {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+    }
+
+    #game-wrapper {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0f172a;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* 頂部 HUD（完全疊加於畫布上方，避開劉海安全區域） */
+    .hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: calc(12px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px));
+      pointer-events: none;
+    }
+
+    .hud-left {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .score-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.34);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+      white-space: nowrap;
+      color: #ffffff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    }
+
+    .score-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .score-hi {
+      font-size: 14px;
+      font-weight: 900;
+      color: #fde68a;
+    }
+
+    .score-now {
+      font-size: 14px;
+      font-weight: 900;
+      color: #ffffff;
+    }
+
+    .score-divider {
+      color: rgba(255, 255, 255, 0.4);
+      font-size: 12px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.28);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .status-badge.visible {
+      opacity: 1;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4ade80;
+      flex-shrink: 0;
+    }
+
+    /* 靜音切換按鈕 */
+    .mute-btn {
+      pointer-events: auto;
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.38);
+      background: rgba(15, 23, 42, 0.34);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+      color: #ffffff;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.2s ease;
+    }
+
+    .mute-btn:active {
+      transform: scale(0.92);
+    }
+
+    .mute-btn svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* 置中覆蓋層（開始 / 結束） */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      pointer-events: none;
+      text-align: center;
+      transition: opacity 0.25s ease;
+    }
+
+    .overlay.fade-out {
+      opacity: 0;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 320px;
+      padding: 22px 24px;
+      border-radius: 24px;
+      background: rgba(15, 23, 42, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+      color: #ffffff;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    }
+
+    .card-subtitle {
+      margin: 10px 0 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fde68a;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    }
+
+    .chips {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      font-size: 11px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.95);
+    }
+
+    .gameover-title {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #fda4af;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    .stats-row {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    .stat-value {
+      margin-top: 2px;
+      font-size: 18px;
+      font-weight: 900;
+      color: #ffffff;
+    }
+
+    .stat-value.hi {
+      color: #fde047;
+    }
+
+    .stat-divider {
+      width: 1px;
+      height: 30px;
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .restart-pill {
+      margin-top: 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 22px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #34d399, #14b8a6);
+      color: #022c22;
+      font-size: 14px;
+      font-weight: 900;
+      box-shadow: 0 8px 20px rgba(20, 184, 166, 0.35);
+    }
+
+    @keyframes pulseFloat {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-6px) scale(1.02); }
+    }
+
+    .animate-pulse-float {
+      animation: pulseFloat 2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <!-- 主遊戲畫布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 頂部 HUD：分數與音效開關 -->
+    <div class="hud">
+      <div class="hud-left">
+        <div class="score-pill">
+          <span class="score-label">HI</span>
+          <span id="hiScoreDisplay" class="pixel-font score-hi">00000</span>
+          <span class="score-divider">|</span>
+          <span class="score-label">SCORE</span>
+          <span id="scoreDisplay" class="pixel-font score-now">00000</span>
+        </div>
+        <div id="statusBadge" class="status-badge">
+          <span id="statusDot" class="status-dot"></span>
+          <span id="statusText">奔跑中</span>
+        </div>
+      </div>
+
+      <!-- 靜音切換按鈕 -->
+      <button id="muteBtn" type="button" aria-label="切換音效" class="mute-btn">
+        <svg id="soundOnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="soundOffIcon" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="23" y1="9" x2="17" y2="15"></line>
+          <line x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+    </div>
+
+    <!-- 開始畫面提示層 -->
+    <div id="startOverlay" class="overlay">
+      <div class="card animate-pulse-float">
+        <h1 class="card-title">恐龍跳躍大冒險</h1>
+        <p class="card-subtitle">點擊畫面開始遊戲</p>
+        <div class="chips">
+          <span class="chip">輕觸 / 空白鍵：跳躍</span>
+          <span class="chip">300 分出現飛鳥</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 遊戲結束提示層 -->
+    <div id="gameOverOverlay" class="overlay hidden">
+      <div class="card">
+        <div class="pixel-font gameover-title">遊戲結束</div>
+        <div class="stats-row">
+          <div>
+            <div class="stat-label">本次分數</div>
+            <div id="finalScoreText" class="pixel-font stat-value">00000</div>
+          </div>
+          <div class="stat-divider"></div>
+          <div>
+            <div class="stat-label">最高紀錄</div>
+            <div id="finalHiText" class="pixel-font stat-value hi">00000</div>
+          </div>
+        </div>
+        <div class="restart-pill animate-pulse-float">點擊畫面重新開始</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. DOM 元素與狀態常數
+      // ============================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const scoreDisplay = document.getElementById('scoreDisplay');
+      const hiScoreDisplay = document.getElementById('hiScoreDisplay');
+      const startOverlay = document.getElementById('startOverlay');
+      const gameOverOverlay = document.getElementById('gameOverOverlay');
+      const finalScoreText = document.getElementById('finalScoreText');
+      const finalHiText = document.getElementById('finalHiText');
+      const muteBtn = document.getElementById('muteBtn');
+      const soundOnIcon = document.getElementById('soundOnIcon');
+      const soundOffIcon = document.getElementById('soundOffIcon');
+      const statusBadge = document.getElementById('statusBadge');
+      const statusText = document.getElementById('statusText');
+      const statusDot = document.getElementById('statusDot');
+
+      const STORAGE_KEY = 'colorful_dino_runner_hi_score_v1';
+
+      // 仙人掌五種鮮豔隨機配色：青、粉、橘、綠、紫
+      const CACTUS_PALETTES = [
+        { name: 'cyan',   main: '#06b6d4', light: '#67e8f9', dark: '#0e7490', flower: '#f472b6' },
+        { name: 'pink',   main: '#ec4899', light: '#f9a8d4', dark: '#9d174d', flower: '#fde047' },
+        { name: 'orange', main: '#f97316', light: '#fdba74', dark: '#c2410c', flower: '#fef08a' },
+        { name: 'green',  main: '#22c55e', light: '#86efac', dark: '#15803d', flower: '#fb7185' },
+        { name: 'purple', main: '#a855f7', light: '#d8b4fe', dark: '#6b21a8', flower: '#67e8f9' }
+      ];
+
+      // ============================================================
+      // 2. Web Audio API 簡易合成音效系統（無需載入任何音檔）
+      // ============================================================
+      const AudioSystem = {
+        ctx: null,
+        muted: false,
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+        toggleMute() {
+          this.muted = !this.muted;
+          soundOnIcon.classList.toggle('hidden', this.muted);
+          soundOffIcon.classList.toggle('hidden', !this.muted);
+        },
+        playJump() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(560, now + 0.11);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        },
+        playScore() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          [523.25, 783.99].forEach((freq, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.08);
+            gain.gain.setValueAtTime(0.12, now + i * 0.08);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.18);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.08);
+            osc.stop(now + i * 0.08 + 0.19);
+          });
+        },
+        playGameOver() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.linearRampToValueAtTime(75, now + 0.35);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.4);
+        }
+      };
+
+      // ============================================================
+      // 3. 遊戲核心狀態與畫布尺寸管理
+      // ============================================================
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // 遊戲狀態: 'idle' | 'playing' | 'gameover'
+      let gameState = 'idle';
+      let score = 0;
+      let hiScore = 0;
+      let lastMilestone = 0;
+      let gameTime = 0;
+      let nightFactor = 0;
+      let speed = 340;
+      const BASE_SPEED = 340;
+      const MAX_SPEED = 860;
+
+      // ---- 2.5D 場景幾何 ----
+      // groundY：恐龍所在跑道（景深中線）的腳底螢幕 Y 座標
+      // hz     ：地平線的螢幕 Y 座標
+      // vx     ：消失點 X（畫面水平中心）
+      // tLane  ：跑道所在的景深比例（0 = 地平線, 1 = 畫面底部）
+      // 物件在跑道上的尺寸 = 1:1 像素，遠處縮小、近處放大
+      let groundY = 0;
+      let hz = 0;
+      let vx = 0;
+      let FH = 1;              // 地平線到畫面底部的高度
+      let tLane = 0.5;
+      let trackT0 = 0.3;       // 跑道後緣景深
+      let trackT1 = 0.7;       // 跑道前緣景深
+      const TILE = 72;         // 地板方塊的寬度（跑道座標）
+      const K = 0.0045;        // 每單位深度造成的縮放量（決定立體感強度）
+      const FLOOR_DZ = 0.3;    // 棋盤格每列的深度間距
+      const FLOOR_ZMAX = 8;    // 棋盤格最遠距離
+
+      let floorScroll = 0;
+      let bgScroll = 0;
+      let shake = 0;
+      let skyHue = 200;
+      let haze = [200, 80, 80];
+      let vignette = null;
+
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) hiScore = Math.max(0, parseInt(saved, 10) || 0);
+      } catch (e) {}
+
+      function formatScore(num) {
+        return String(Math.floor(num)).padStart(5, '0');
+      }
+
+      hiScoreDisplay.textContent = formatScore(hiScore);
+
+      // 恐龍實體
+      const dino = {
+        x: 64,
+        y: 0,
+        width: 52,
+        height: 58,
+        vy: 0,
+        gravity: 2250,
+        jumpForce: -810,
+        grounded: true,
+        runFrame: 0,
+        blinkTimer: 2.5,
+        isBlinking: false,
+        hurt: false
+      };
+
+      let obstacles = [];
+      let clouds = [];
+      let stars = [];
+      let backProps = [];
+      let frontProps = [];
+      let particles = [];
+      let spawnTimer = 1.2;
+
+      function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        width = Math.max(1, Math.round(rect.width || window.innerWidth));
+        height = Math.max(1, Math.round(rect.height || window.innerHeight));
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const portrait = height > width;
+        groundY = Math.round(height * (portrait ? 0.70 : 0.76));
+        hz = Math.round(height * (portrait ? 0.40 : 0.34));
+        vx = width / 2;
+        FH = height - hz;
+        tLane = (groundY - hz) / FH;
+
+        const halfBack = Math.max(22, height * 0.055);
+        const halfFront = Math.max(28, height * 0.075);
+        trackT0 = (groundY - halfBack - hz) / FH;
+        trackT1 = (groundY + halfFront - hz) / FH;
+
+        // 恐龍固定在畫面左側約 16% 的安全位置
+        dino.x = Math.round(Math.max(46, Math.min(130, width * 0.16)));
+
+        if (dino.grounded || dino.y > groundY - dino.height) {
+          dino.y = groundY - dino.height;
+        }
+
+        const g = ctx.createRadialGradient(width / 2, height * 0.55, Math.min(width, height) * 0.32, width / 2, height * 0.55, Math.max(width, height) * 0.78);
+        g.addColorStop(0, 'rgba(0,0,0,0)');
+        g.addColorStop(1, 'rgba(8,10,30,0.38)');
+        vignette = g;
+
+        initBackground();
+      }
+
+      function initBackground() {
+        stars = [];
+        for (let i = 0; i < 65; i++) {
+          stars.push({
+            x: Math.random() * width,
+            y: Math.random() * (hz * 0.8),
+            size: Math.random() * 2.2 + 0.8,
+            phase: Math.random() * Math.PI * 2,
+            twinkleSpeed: 1.5 + Math.random() * 2.5
+          });
+        }
+
+        clouds = [];
+        for (let i = 0; i < 6; i++) {
+          clouds.push({
+            x: Math.random() * width,
+            y: 40 + Math.random() * (hz * 0.5),
+            scale: 0.7 + Math.random() * 0.75,
+            speed: 18 + Math.random() * 22
+          });
+        }
+
+        // 跑道兩側的場景裝飾（樹、松樹、岩石、灌木），位於不同景深
+        backProps = [];
+        frontProps = [];
+        const backKinds = ['tree', 'pine', 'tree', 'rock', 'bush', 'pine', 'tree'];
+        const frontKinds = ['bush', 'rock', 'bush', 'flower'];
+        const backMin = 0.07;
+        const backMax = Math.max(backMin + 0.05, trackT0 - 0.035);
+        for (let i = 0; i < 22; i++) {
+          const t = backMin + Math.random() * (backMax - backMin);
+          backProps.push(makeProp(t, backKinds[Math.floor(Math.random() * backKinds.length)]));
+        }
+        const frontMin = Math.min(0.94, trackT1 + 0.06);
+        for (let i = 0; i < 8; i++) {
+          const t = frontMin + Math.random() * (0.97 - frontMin);
+          frontProps.push(makeProp(t, frontKinds[Math.floor(Math.random() * frontKinds.length)]));
+        }
+        backProps.sort((a, b) => a.t - b.t);
+        frontProps.sort((a, b) => a.t - b.t);
+      }
+
+      function makeProp(t, kind) {
+        const scale = t / tLane;
+        const sx = -60 + Math.random() * (width + 200);
+        return {
+          t,
+          kind,
+          xl: vx + (sx - vx) / scale,
+          size: 0.85 + Math.random() * 0.4,
+          pal: CACTUS_PALETTES[Math.floor(Math.random() * CACTUS_PALETTES.length)]
+        };
+      }
+
+      // ============================================================
+      // 4. 粒子效果
+      // ============================================================
+      function spawnDust(x, y, count, color) {
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x: x + (Math.random() - 0.5) * 20,
+            y: y - Math.random() * 4,
+            vx: -40 - Math.random() * 90,
+            vy: -40 - Math.random() * 110,
+            size: 3 + Math.random() * 4.5,
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6,
+            color: color || `hsl(${Math.random() * 60 + 20}, 90%, 75%)`
+          });
+        }
+      }
+
+      // ============================================================
+      // 5. 障礙物生成（五色仙人掌 + 300分後三高度紅色飛鳥）
+      // ============================================================
+      function spawnObstacle() {
+        const currentScore = Math.floor(score);
+        const shouldSpawnBird = currentScore > 300 && Math.random() < 0.34;
+
+        if (shouldSpawnBird) {
+          const levelIndex = Math.floor(Math.random() * 3);
+          const offsets = [42, 86, 134];
+          const birdH = 34;
+          const birdW = 48;
+          obstacles.push({
+            type: 'bird',
+            level: levelIndex,
+            x: width + 40,
+            y: groundY - offsets[levelIndex] - birdH * 0.5,
+            width: birdW,
+            height: birdH,
+            wingPhase: Math.random() * Math.PI * 2
+          });
+          return;
+        }
+
+        const variants = [
+          { count: 1, w: 28, h: 48 },
+          { count: 1, w: 32, h: 62 },
+          { count: 2, w: 54, h: 56 },
+          { count: 3, w: 74, h: 52 }
+        ];
+        const maxIdx = currentScore < 100 ? 2 : variants.length;
+        const variant = variants[Math.floor(Math.random() * maxIdx)];
+        const palette = CACTUS_PALETTES[Math.floor(Math.random() * CACTUS_PALETTES.length)];
+
+        obstacles.push({
+          type: 'cactus',
+          count: variant.count,
+          x: width + 40,
+          y: groundY - variant.h,
+          width: variant.w,
+          height: variant.h,
+          palette
+        });
+      }
+
+      // ============================================================
+      // 6. 遊戲控制（觸控 / 點擊 / 鍵盤）
+      // ============================================================
+      function startGame() {
+        gameState = 'playing';
+        score = 0;
+        lastMilestone = 0;
+        speed = BASE_SPEED;
+        obstacles = [];
+        particles = [];
+        spawnTimer = 0.9;
+        shake = 0;
+        dino.y = groundY - dino.height;
+        dino.vy = 0;
+        dino.grounded = true;
+        dino.hurt = false;
+
+        startOverlay.classList.add('fade-out');
+        gameOverOverlay.classList.add('hidden');
+        statusBadge.classList.add('visible');
+
+        performJump();
+      }
+
+      function performJump() {
+        if (dino.grounded) {
+          dino.vy = dino.jumpForce;
+          dino.grounded = false;
+          AudioSystem.playJump();
+          spawnDust(dino.x + 18, groundY, 9, '#fef08a');
+        }
+      }
+
+      function handleActionInput(e) {
+        if (e && e.target && e.target.closest('#muteBtn')) return;
+        if (e && e.cancelable) e.preventDefault();
+
+        AudioSystem.init();
+
+        if (gameState === 'idle') {
+          startGame();
+        } else if (gameState === 'playing') {
+          performJump();
+        } else if (gameState === 'gameover') {
+          startGame();
+        }
+      }
+
+      canvas.addEventListener('pointerdown', handleActionInput, { passive: false });
+      document.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          handleActionInput(e);
+        }
+      });
+
+      // iOS 捷徑防下拉關閉：阻止非按鈕區域的觸控滑動與橡皮筋回彈
+      window.addEventListener('touchmove', (e) => {
+        if (!e.target || !e.target.closest('button')) {
+          if (e.cancelable) e.preventDefault();
+        }
+      }, { passive: false });
+
+      muteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        AudioSystem.init();
+        AudioSystem.toggleMute();
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+
+      // ============================================================
+      // 7. 色彩與 2.5D 投影工具
+      // ============================================================
+      function isNightScore(s) {
+        const cycle = Math.floor(s) % 700;
+        return cycle >= 400;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      const rgbCache = new Map();
+      function hexToRgb(hex) {
+        let c = rgbCache.get(hex);
+        if (!c) {
+          const n = parseInt(hex.slice(1), 16);
+          c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+          rgbCache.set(hex, c);
+        }
+        return c;
+      }
+
+      function mixHex(a, b, t) {
+        const ca = hexToRgb(a);
+        const cb = hexToRgb(b);
+        return `rgb(${Math.round(lerp(ca[0], cb[0], t))},${Math.round(lerp(ca[1], cb[1], t))},${Math.round(lerp(ca[2], cb[2], t))})`;
+      }
+
+      function hazeStr(a) {
+        return `hsla(${haze[0]}, ${haze[1]}%, ${haze[2]}%, ${a})`;
+      }
+
+      // 場景（背景）調色盤：依日夜係數每幀更新一次
+      const SC = {};
+      function updateScenePalette() {
+        const t = nightFactor;
+        SC.grassA = mixHex('#4ade80', '#1f4a3e', t);
+        SC.grassB = mixHex('#38bd6a', '#19392f', t);
+        SC.trackA = mixHex('#fbbf24', '#4b5a72', t);
+        SC.trackB = mixHex('#f59e0b', '#3f4d64', t);
+        SC.trackEdge = mixHex('#fff7d6', '#9fb0c9', t);
+        SC.slabA = mixHex('#c2670c', '#26324a', t);
+        SC.slabB = mixHex('#a8540a', '#1e283d', t);
+        SC.leafLight = mixHex('#86efac', '#3b7d68', t);
+        SC.leaf = mixHex('#22c55e', '#1f5a49', t);
+        SC.leafDark = mixHex('#15803d', '#123d31', t);
+        SC.trunk = mixHex('#b45309', '#5a4632', t);
+        SC.trunkDark = mixHex('#78350f', '#3a2c1f', t);
+        SC.rock = mixHex('#cbd5e1', '#6b7a90', t);
+        SC.rockDark = mixHex('#94a3b8', '#394559', t);
+        SC.rockLight = mixHex('#f1f5f9', '#8794a8', t);
+      }
+
+      // 3D 點 → 螢幕座標：z 為朝向鏡頭的深度偏移，越大越近、越大；往消失點收斂
+      function proj(x, y, z) {
+        const s = 1 + z * K;
+        return [vx + (x - vx) * s, hz + (y - hz) * s];
+      }
+
+      const shadeCache = new Map();
+      function faceColors(hex) {
+        let c = shadeCache.get(hex);
+        if (c) return c;
+        const [r, g, b] = hexToRgb(hex);
+        const toward = (tr, tg, tb, a) =>
+          `rgb(${Math.round(r + (tr - r) * a)},${Math.round(g + (tg - g) * a)},${Math.round(b + (tb - b) * a)})`;
+        c = {
+          front: hex,
+          top: toward(255, 255, 255, 0.34),
+          right: toward(0, 0, 0, 0.16),
+          left: toward(0, 0, 0, 0.27),
+          bottom: toward(0, 0, 0, 0.42)
+        };
+        shadeCache.set(hex, c);
+        return c;
+      }
+
+      function quad(fill, x0, y0, x1, y1, x2, y2, x3, y3) {
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x3, y3);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 透視方塊：正面 + 向消失點收斂的四個側面，zc 為中心深度，d 為厚度
+      function box(x, y, w, h, zc, d, hex) {
+        const c = faceColors(hex);
+        const sf = 1 + (zc + d / 2) * K;
+        const sb = 1 + (zc - d / 2) * K;
+        const fx0 = vx + (x - vx) * sf, fx1 = vx + (x + w - vx) * sf;
+        const fy0 = hz + (y - hz) * sf, fy1 = hz + (y + h - hz) * sf;
+        const bx0 = vx + (x - vx) * sb, bx1 = vx + (x + w - vx) * sb;
+        const by0 = hz + (y - hz) * sb, by1 = hz + (y + h - hz) * sb;
+
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+        ctx.lineJoin = 'round';
+        quad(c.top, fx0, fy0, fx1, fy0, bx1, by0, bx0, by0);
+        quad(c.bottom, fx0, fy1, fx1, fy1, bx1, by1, bx0, by1);
+        quad(c.left, fx0, fy0, fx0, fy1, bx0, by1, bx0, by0);
+        quad(c.right, fx1, fy0, fx1, fy1, bx1, by1, bx1, by0);
+        ctx.fillStyle = c.front;
+        ctx.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+        ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+        ctx.strokeRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+        // 正面左上高光
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.fillRect(fx0 + 1, fy0 + 1, Math.max(0, fx1 - fx0 - 2), Math.min(2.5, (fy1 - fy0) * 0.25));
+      }
+
+      function drawShadow(cx, rx, ry, lift, alphaMax) {
+        const a = alphaMax * (1 - Math.min(1, lift / 240));
+        if (a <= 0.01) return;
+        const k = 1 - Math.min(0.5, lift / 400);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = '#05081a';
+        ctx.beginPath();
+        ctx.ellipse(cx, groundY + 2, Math.max(2, rx * k), Math.max(1.5, ry * k), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 圓球（用於樹冠、灌木，帶高光漸層）
+      function sphere(cx, cy, r, c1, c2, c3) {
+        const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.38, r * 0.1, cx, cy, r);
+        g.addColorStop(0, c1);
+        g.addColorStop(0.55, c2);
+        g.addColorStop(1, c3);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function rr(x, y, w, h, r) {
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+        else ctx.rect(x, y, w, h);
+      }
+
+      // ============================================================
+      // 8. 繪製：天空、日夜、雲朵、遠景山丘
+      // ============================================================
+      function drawSky() {
+        const s = Math.floor(score);
+        const hueBase = (195 + s * 0.28) % 360;
+        skyHue = hueBase;
+        const hueMid = (hueBase + 26) % 360;
+        const hueHorizon = (hueBase + 52) % 360;
+
+        const dayTop = [hueBase, 78, 52];
+        const dayMid = [hueMid, 82, 68];
+        const dayBot = [hueHorizon, 88, 82];
+        const nightTop = [242, 56, 11];
+        const nightMid = [258, 52, 20];
+        const nightBot = [278, 48, 30];
+
+        const t = nightFactor;
+        const mixHSL = (a, b) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+        const top = mixHSL(dayTop, nightTop);
+        const mid = mixHSL(dayMid, nightMid);
+        const bot = mixHSL(dayBot, nightBot);
+        haze = bot;
+        const hsl = (c) => `hsl(${c[0]}, ${c[1]}%, ${c[2]}%)`;
+        const topColor = hsl(top);
+
+        const grad = ctx.createLinearGradient(0, 0, 0, hz);
+        grad.addColorStop(0, topColor);
+        grad.addColorStop(0.58, hsl(mid));
+        grad.addColorStop(1, hsl(bot));
+        ctx.fillStyle = grad;
+        ctx.fillRect(-20, -20, width + 40, hz + 22);
+
+        if (nightFactor < 0.98) {
+          const sunAlpha = (1 - nightFactor) * 0.9;
+          const sunX = width * 0.82;
+          const sunY = Math.max(64, hz * 0.32) + nightFactor * 70;
+          ctx.save();
+          ctx.globalAlpha = sunAlpha;
+          const sunGlow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 72);
+          sunGlow.addColorStop(0, 'rgba(255, 250, 205, 1)');
+          sunGlow.addColorStop(0.35, 'rgba(254, 215, 102, 0.55)');
+          sunGlow.addColorStop(1, 'rgba(254, 215, 102, 0)');
+          ctx.fillStyle = sunGlow;
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, 72, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        if (nightFactor > 0.02) {
+          ctx.save();
+          for (const st of stars) {
+            const twinkle = 0.45 + 0.55 * Math.sin(gameTime * st.twinkleSpeed + st.phase);
+            ctx.globalAlpha = nightFactor * twinkle;
+            ctx.fillStyle = '#fefce8';
+            ctx.beginPath();
+            ctx.arc(st.x, st.y, st.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          const moonX = width * 0.78;
+          const moonY = Math.max(72, hz * 0.32) + (1 - nightFactor) * 40;
+          ctx.globalAlpha = nightFactor;
+          ctx.fillStyle = '#fef9c3';
+          ctx.shadowColor = 'rgba(254, 249, 195, 0.7)';
+          ctx.shadowBlur = 18;
+          ctx.beginPath();
+          ctx.arc(moonX, moonY, 26, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = topColor;
+          ctx.beginPath();
+          ctx.arc(moonX + 10, moonY - 7, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawClouds() {
+        for (const c of clouds) {
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.scale(c.scale, c.scale);
+
+          const shape = () => {
+            ctx.beginPath();
+            rr(-36, 0, 72, 22, 12);
+            ctx.arc(-16, 0, 18, 0, Math.PI * 2);
+            ctx.arc(6, -6, 22, 0, Math.PI * 2);
+            ctx.arc(24, 2, 14, 0, Math.PI * 2);
+          };
+
+          // 雲底陰影（立體感）
+          ctx.translate(0, 5);
+          ctx.fillStyle = `rgba(120, 140, 180, ${lerp(0.22, 0.08, nightFactor)})`;
+          shape();
+          ctx.fill();
+          ctx.translate(0, -5);
+
+          ctx.fillStyle = nightFactor > 0.5
+            ? `rgba(203, 213, 225, ${lerp(0.75, 0.22, nightFactor)})`
+            : `rgba(255, 255, 255, ${lerp(0.88, 0.35, nightFactor)})`;
+          shape();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // 三層視差山丘（越遠捲動越慢）
+      function drawHills() {
+        const t = nightFactor;
+        const layers = [
+          { f: 0.03, s1: 0.0042, s2: 0.0105, amp: hz * 0.30, base: hz * 0.05, ridge: true,
+            col: `hsl(${(skyHue + 40) % 360}, ${lerp(38, 34, t)}%, ${lerp(68, 23, t)}%)` },
+          { f: 0.07, s1: 0.0068, s2: 0.0185, amp: hz * 0.20, base: hz * 0.025, ridge: false,
+            col: `hsl(${(skyHue + 80) % 360}, ${lerp(36, 32, t)}%, ${lerp(58, 18, t)}%)` },
+          { f: 0.13, s1: 0.011, s2: 0.026, amp: hz * 0.11, base: 0, ridge: false,
+            col: `hsl(${lerp(150, 168, t)}, ${lerp(46, 34, t)}%, ${lerp(46, 14, t)}%)` }
+        ];
+        for (const L of layers) {
+          ctx.fillStyle = L.col;
+          ctx.beginPath();
+          ctx.moveTo(-10, hz + 2);
+          for (let x = -10; x <= width + 14; x += 6) {
+            const wx = x + bgScroll * L.f;
+            const a = Math.sin(wx * L.s1);
+            const b = Math.sin(wx * L.s2 + 2.1) * 0.5 + 0.5;
+            const v = L.ridge ? (1 - Math.abs(a)) * 0.75 + b * 0.25 : (a * 0.5 + 0.5) * 0.65 + b * 0.35;
+            ctx.lineTo(x, hz - L.base - L.amp * v);
+          }
+          ctx.lineTo(width + 14, hz + 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // ============================================================
+      // 9. 繪製：透視地板、凸起跑道、場景裝飾
+      // ============================================================
+      function drawFloor() {
+        ctx.fillStyle = SC.grassA;
+        ctx.fillRect(-20, hz, width + 40, FH + 20);
+
+        // 透視棋盤格：往消失點收斂的立體地面
+        ctx.fillStyle = SC.grassB;
+        ctx.beginPath();
+        const rows = Math.ceil((FLOOR_ZMAX - 1) / FLOOR_DZ);
+        for (let k = 0; k < rows; k++) {
+          const zN = 1 + k * FLOOR_DZ;
+          const zF = zN + FLOOR_DZ;
+          const tN = 1 / zN, tF = 1 / zF;
+          const yN = hz + tN * FH, yF = hz + tF * FH;
+          const kN = tN / tLane, kF = tF / tLane;
+          const xlMin = vx + (-20 - vx) / kF;
+          const xlMax = vx + (width + 20 - vx) / kF;
+          const i0 = Math.floor((xlMin + floorScroll) / TILE);
+          const i1 = Math.ceil((xlMax + floorScroll) / TILE);
+          for (let i = i0; i < i1; i++) {
+            if (((i + k) & 1) !== 0) continue;
+            const xl0 = i * TILE - floorScroll;
+            const xl1 = xl0 + TILE;
+            ctx.moveTo(vx + (xl0 - vx) * kF, yF);
+            ctx.lineTo(vx + (xl1 - vx) * kF, yF);
+            ctx.lineTo(vx + (xl1 - vx) * kN, yN);
+            ctx.lineTo(vx + (xl0 - vx) * kN, yN);
+            ctx.closePath();
+          }
+        }
+        ctx.fill();
+
+        // 地平線霧氣：遠處地面漸隱入天空
+        const fog = ctx.createLinearGradient(0, hz, 0, hz + FH * 0.24);
+        fog.addColorStop(0, hazeStr(1));
+        fog.addColorStop(0.5, hazeStr(0.8));
+        fog.addColorStop(1, hazeStr(0));
+        ctx.fillStyle = fog;
+        ctx.fillRect(-20, hz, width + 40, FH * 0.24);
+      }
+
+      function drawTrack() {
+        const yB = hz + trackT0 * FH;
+        const yF = hz + trackT1 * FH;
+        const kB = trackT0 / tLane;
+        const kF = trackT1 / tLane;
+        const slabH = Math.max(9, height * 0.026);
+
+        // 跑道頂面
+        ctx.fillStyle = SC.trackA;
+        ctx.fillRect(-20, yB, width + 40, yF - yB);
+
+        const xlMin = vx + (-20 - vx) / kB;
+        const xlMax = vx + (width + 20 - vx) / kB;
+        const i0 = Math.floor((xlMin + floorScroll) / TILE);
+        const i1 = Math.ceil((xlMax + floorScroll) / TILE);
+
+        // 交錯色塊
+        ctx.fillStyle = SC.trackB;
+        ctx.beginPath();
+        for (let i = i0; i < i1; i++) {
+          if ((i & 1) !== 0) continue;
+          const xl0 = i * TILE - floorScroll;
+          const xl1 = xl0 + TILE;
+          ctx.moveTo(vx + (xl0 - vx) * kB, yB);
+          ctx.lineTo(vx + (xl1 - vx) * kB, yB);
+          ctx.lineTo(vx + (xl1 - vx) * kF, yF);
+          ctx.lineTo(vx + (xl0 - vx) * kF, yF);
+          ctx.closePath();
+        }
+        ctx.fill();
+
+        // 跑道兩側虛線（營造速度感）
+        const drawDash = (t) => {
+          const y = hz + t * FH;
+          const k = t / tLane;
+          ctx.lineWidth = Math.max(1.5, 2.2 * k);
+          ctx.strokeStyle = SC.trackEdge;
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          for (let i = i0; i < i1; i++) {
+            if ((i & 1) !== 0) continue;
+            const xl0 = i * TILE - floorScroll;
+            ctx.moveTo(vx + (xl0 + TILE * 0.12 - vx) * k, y);
+            ctx.lineTo(vx + (xl0 + TILE * 0.88 - vx) * k, y);
+          }
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        };
+        drawDash(trackT0 + 0.014);
+        drawDash(trackT1 - 0.016);
+
+        // 後緣亮邊
+        ctx.fillStyle = SC.trackEdge;
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(-20, yB - 1, width + 40, 2);
+        ctx.globalAlpha = 1;
+
+        // 前緣：凸起石板的側面（立體厚度）
+        ctx.fillStyle = SC.slabA;
+        ctx.fillRect(-20, yF, width + 40, slabH);
+        ctx.fillStyle = SC.slabB;
+        ctx.beginPath();
+        for (let i = i0; i < i1; i++) {
+          if ((i & 1) !== 0) continue;
+          const xl0 = i * TILE - floorScroll;
+          const x0 = vx + (xl0 - vx) * kF;
+          const x1 = vx + (xl0 + TILE - vx) * kF;
+          ctx.rect(x0, yF, x1 - x0, slabH);
+        }
+        ctx.fill();
+        ctx.fillStyle = SC.trackEdge;
+        ctx.globalAlpha = 0.7;
+        ctx.fillRect(-20, yF, width + 40, 2);
+        ctx.globalAlpha = 1;
+
+        // 石板落在草地上的投影
+        const sh = ctx.createLinearGradient(0, yF + slabH, 0, yF + slabH + 16);
+        sh.addColorStop(0, 'rgba(0,0,0,0.30)');
+        sh.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = sh;
+        ctx.fillRect(-20, yF + slabH, width + 40, 16);
+      }
+
+      function drawProp(p) {
+        const scale = p.t / tLane;
+        const sx = vx + (p.xl - vx) * scale;
+        const sy = hz + p.t * FH;
+        const u = scale * p.size;
+        if (sx < -90 * u || sx > width + 90 * u) return;
+
+        // 地面陰影
+        ctx.fillStyle = 'rgba(5,8,26,0.20)';
+        ctx.beginPath();
+        ctx.ellipse(sx + 5 * u, sy, 20 * u, 5 * u, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        switch (p.kind) {
+          case 'tree': {
+            ctx.fillStyle = SC.trunk;
+            ctx.fillRect(sx - 4 * u, sy - 30 * u, 8 * u, 30 * u);
+            ctx.fillStyle = SC.trunkDark;
+            ctx.fillRect(sx, sy - 30 * u, 4 * u, 30 * u);
+            sphere(sx - 13 * u, sy - 34 * u, 14 * u, SC.leafLight, SC.leaf, SC.leafDark);
+            sphere(sx + 13 * u, sy - 34 * u, 14 * u, SC.leafLight, SC.leaf, SC.leafDark);
+            sphere(sx, sy - 46 * u, 20 * u, SC.leafLight, SC.leaf, SC.leafDark);
+            break;
+          }
+          case 'pine': {
+            ctx.fillStyle = SC.trunkDark;
+            ctx.fillRect(sx - 3 * u, sy - 9 * u, 6 * u, 9 * u);
+            for (let j = 2; j >= 0; j--) {
+              const top = sy - (68 - j * 18) * u;
+              const bottom = top + 32 * u;
+              const hw = (11 + j * 7) * u;
+              ctx.fillStyle = SC.leaf;
+              ctx.beginPath();
+              ctx.moveTo(sx, top);
+              ctx.lineTo(sx - hw, bottom);
+              ctx.lineTo(sx, bottom);
+              ctx.closePath();
+              ctx.fill();
+              ctx.fillStyle = SC.leafDark;
+              ctx.beginPath();
+              ctx.moveTo(sx, top);
+              ctx.lineTo(sx + hw, bottom);
+              ctx.lineTo(sx, bottom);
+              ctx.closePath();
+              ctx.fill();
+            }
+            break;
+          }
+          case 'rock': {
+            ctx.fillStyle = SC.rock;
+            ctx.beginPath();
+            ctx.moveTo(sx - 16 * u, sy);
+            ctx.lineTo(sx - 12 * u, sy - 14 * u);
+            ctx.lineTo(sx - 2 * u, sy - 20 * u);
+            ctx.lineTo(sx + 10 * u, sy - 15 * u);
+            ctx.lineTo(sx + 16 * u, sy);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = SC.rockDark;
+            ctx.beginPath();
+            ctx.moveTo(sx - 2 * u, sy - 20 * u);
+            ctx.lineTo(sx + 10 * u, sy - 15 * u);
+            ctx.lineTo(sx + 16 * u, sy);
+            ctx.lineTo(sx + 2 * u, sy);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = SC.rockLight;
+            ctx.globalAlpha = 0.5;
+            ctx.beginPath();
+            ctx.moveTo(sx - 12 * u, sy - 14 * u);
+            ctx.lineTo(sx - 2 * u, sy - 20 * u);
+            ctx.lineTo(sx - 4 * u, sy - 12 * u);
+            ctx.closePath();
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            break;
+          }
+          case 'flower':
+          case 'bush':
+          default: {
+            sphere(sx - 11 * u, sy - 8 * u, 9 * u, SC.leafLight, SC.leaf, SC.leafDark);
+            sphere(sx + 11 * u, sy - 8 * u, 9 * u, SC.leafLight, SC.leaf, SC.leafDark);
+            sphere(sx, sy - 13 * u, 13 * u, SC.leafLight, SC.leaf, SC.leafDark);
+            ctx.fillStyle = p.pal.flower;
+            ctx.globalAlpha = 1 - nightFactor * 0.45;
+            for (const [fx, fy] of [[-6, -17], [5, -20], [10, -9], [-12, -10]]) {
+              ctx.beginPath();
+              ctx.arc(sx + fx * u, sy + fy * u, 2.4 * u, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+          }
+        }
+      }
+
+      // ============================================================
+      // 10. 繪製：立體恐龍（綠色身體 + 橘色背刺 + 粉紅色嘴巴）
+      // ============================================================
+      function drawDino() {
+        const idleBob = gameState === 'idle' ? Math.sin(gameTime * 3) * 1.2 : 0;
+        const ox = dino.x;
+        const oy = dino.y + idleBob;
+
+        const G = '#22c55e';     // 身體綠
+        const D = '#15803d';     // 深綠
+        const L = '#86efac';     // 肚皮淺綠
+        const O = '#f97316';     // 橘色背刺
+        const P = '#f472b6';     // 粉紅嘴巴
+
+        const running = dino.grounded && gameState === 'playing';
+        const swing = running ? Math.sin(dino.runFrame * 18) * 6 : 0;
+        const wag = running ? Math.sin(dino.runFrame * 18) * 2 : (dino.grounded ? 0 : -3);
+
+        // 尾巴（最遠）
+        box(ox - 6, oy + 30, 20, 11, 0, 8, D);
+        box(ox - 15, oy + 26 + wag, 11, 8, 0, 6, D);
+
+        // 遠側後腳
+        box(ox + 14 - swing, oy + 44, 11, 14, -5, 6, D);
+
+        // 背刺（沿頸背逐級升高）
+        box(ox + 2, oy + 25, 8, 8, 0, 5, O);
+        box(ox + 9, oy + 17, 8, 9, 0, 5, O);
+        box(ox + 14, oy + 9, 7, 9, 0, 5, O);
+
+        // 身體 + 肚皮
+        box(ox + 10, oy + 20, 28, 28, 0, 18, G);
+        box(ox + 22, oy + 27, 12, 17, 9.5, 2, L);
+
+        // 頭部
+        box(ox + 19, oy + 2, 31, 24, 0, 16, G);
+
+        // 嘴巴
+        if (dino.hurt) {
+          box(ox + 38, oy + 15, 8, 9, 7, 4, P);
+        } else {
+          box(ox + 34, oy + 17, 17, 7, 7, 4, P);
+          box(ox + 36, oy + 20, 9, 3, 9.5, 1.5, '#fbcfe8');
+        }
+
+        // 鼻孔
+        box(ox + 44, oy + 6, 3, 3, 7, 3, D);
+
+        // 近側前腳 + 小手臂
+        box(ox + 24 + swing, oy + 44, 11, 14, 5, 6, G);
+        box(ox + 31, oy + 30, 12, 5, 10.5, 4, D);
+
+        // 眼睛（畫在頭部近側面）
+        const ez = 8.5;
+        const es = 1 + ez * K;
+        const [ex, ey] = proj(ox + 33, oy + 11, ez);
+        ctx.lineCap = 'round';
+        if (dino.hurt) {
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(ex - 3.5 * es, ey - 3.5 * es);
+          ctx.lineTo(ex + 3.5 * es, ey + 3.5 * es);
+          ctx.moveTo(ex + 3.5 * es, ey - 3.5 * es);
+          ctx.lineTo(ex - 3.5 * es, ey + 3.5 * es);
+          ctx.stroke();
+        } else if (dino.isBlinking) {
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(ex - 4 * es, ey);
+          ctx.lineTo(ex + 4 * es, ey);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex, ey, 4.8 * es, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(ex + 1.6 * es, ey, 2.5 * es, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex + 2.3 * es, ey - 1 * es, 1 * es, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // ============================================================
+      // 11. 繪製：立體仙人掌與紅色飛鳥
+      // ============================================================
+      // 圓柱：側面用橫向漸層模擬圓弧光影，頂部/底部為透視橢圓
+      function cylinder(x, yTop, w, h, pal) {
+        const r = w / 2;
+        const cx = x + r;
+        const ryB = Math.max(1.5, r * K * (yTop + h - hz));
+        const ryT = Math.max(1.5, r * K * Math.abs(yTop - hz));
+
+        const g = ctx.createLinearGradient(x, 0, x + w, 0);
+        g.addColorStop(0, pal.dark);
+        g.addColorStop(0.28, pal.light);
+        g.addColorStop(0.62, pal.main);
+        g.addColorStop(1, pal.dark);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(x, yTop);
+        ctx.lineTo(x, yTop + h);
+        ctx.ellipse(cx, yTop + h, r, ryB, 0, Math.PI, 0, true);
+        ctx.lineTo(x + w, yTop);
+        ctx.closePath();
+        ctx.fill();
+
+        // 頂面
+        ctx.fillStyle = pal.light;
+        ctx.beginPath();
+        ctx.ellipse(cx, yTop, r, ryT, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // 稜線
+        ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+        ctx.beginPath();
+        ctx.moveTo(cx + r * 0.1, yTop + ryT);
+        ctx.lineTo(cx + r * 0.1, yTop + h);
+        ctx.stroke();
+      }
+
+      function hbar(x, y, w, h, pal) {
+        const g = ctx.createLinearGradient(0, y, 0, y + h);
+        g.addColorStop(0, pal.light);
+        g.addColorStop(0.55, pal.main);
+        g.addColorStop(1, pal.dark);
+        ctx.fillStyle = g;
+        rr(x, y, w, h, h / 2);
+        ctx.fill();
+      }
+
+      function drawSingleCactus(x, y, w, h, pal) {
+        const aw = Math.max(8, w * 0.4);
+
+        // 左右手臂（先畫，被主幹遮住接合處）
+        hbar(x - w * 0.3, y + h * 0.34, w * 0.75, w * 0.4, pal);
+        hbar(x + w * 0.55, y + h * 0.44, w * 0.75, w * 0.4, pal);
+        cylinder(x - w * 0.42, y + h * 0.18, aw, h * 0.34, pal);
+        cylinder(x + w * 1.0, y + h * 0.26, aw, h * 0.36, pal);
+
+        // 主幹
+        cylinder(x, y, w, h, pal);
+
+        // 花
+        const fx = x + w / 2;
+        const fy = y - 1;
+        const fg = ctx.createRadialGradient(fx - 1.5, fy - 1.5, 0.5, fx, fy, 5);
+        fg.addColorStop(0, '#ffffff');
+        fg.addColorStop(0.4, pal.flower);
+        fg.addColorStop(1, pal.dark);
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function cactusLayout(obs) {
+        if (obs.count === 1) {
+          return [[obs.x + obs.width * 0.2, obs.y, obs.width * 0.6, obs.height]];
+        }
+        if (obs.count === 2) {
+          return [
+            [obs.x + 6, obs.y + 8, 16, obs.height - 8],
+            [obs.x + 30, obs.y, 18, obs.height]
+          ];
+        }
+        return [
+          [obs.x + 4, obs.y + 12, 15, obs.height - 12],
+          [obs.x + 28, obs.y, 18, obs.height],
+          [obs.x + 54, obs.y + 10, 15, obs.height - 10]
+        ];
+      }
+
+      function drawObstacleShadow(obs) {
+        if (obs.type === 'cactus') {
+          for (const [x, , w] of cactusLayout(obs)) {
+            const r = w / 2;
+            drawShadow(x + r + w * 0.3, w * 1.3, r * K * (groundY - hz) * 1.05, 0, 0.32);
+          }
+        } else {
+          const lift = groundY - (obs.y + obs.height);
+          drawShadow(obs.x + 26, 22, 8, lift, 0.3);
+        }
+      }
+
+      function drawObstacle(obs) {
+        if (obs.type === 'cactus') {
+          for (const [x, y, w, h] of cactusLayout(obs)) {
+            drawSingleCactus(x, y, w, h, obs.palette);
+          }
+          return;
+        }
+
+        // 紅色飛鳥（朝左飛）：身體為立體方塊，翅膀為向兩側深度展開的拍動面
+        const ox = obs.x;
+        const oy = obs.y;
+        const flap = Math.sin(obs.wingPhase) * 14;
+
+        const wing = (zr, zt, hex) => {
+          const a = proj(ox + 18, oy + 16, zr);
+          const b = proj(ox + 44, oy + 18, zr);
+          const t = proj(ox + 34, oy + 4 - flap, zt);
+          ctx.fillStyle = hex;
+          ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+          ctx.lineWidth = 1;
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(t[0], t[1]);
+          ctx.lineTo(b[0], b[1]);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        };
+
+        wing(-8, -26, '#9f1239');                 // 遠側翅膀
+        box(ox + 42, oy + 14, 10, 8, 0, 8, '#b91c1c');   // 尾羽
+        box(ox + 8, oy + 12, 36, 17, 0, 18, '#ef4444');  // 身體
+        box(ox + 4, oy + 10, 14, 14, 0, 14, '#f87171');  // 頭
+        box(ox - 6, oy + 15, 11, 5, 0, 6, '#fbbf24');    // 嘴喙
+
+        // 眼睛
+        const ez = 7.5;
+        const es = 1 + ez * K;
+        const [ex, ey] = proj(ox + 11, oy + 16, ez);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 3.2 * es, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(ex - 0.8 * es, ey, 1.6 * es, 0, Math.PI * 2);
+        ctx.fill();
+
+        wing(8, 26, '#dc2626');                   // 近側翅膀
+      }
+
+      function drawParticles() {
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // ============================================================
+      // 12. 碰撞檢測與結束處理（沿用原本 2D 判定）
+      // ============================================================
+      function checkCollision(obs) {
+        const dBox = {
+          x: dino.x + 12,
+          y: dino.y + 8,
+          w: dino.width - 20,
+          h: dino.height - 12
+        };
+
+        const oPadX = obs.type === 'bird' ? 6 : 8;
+        const oPadY = obs.type === 'bird' ? 7 : 6;
+        const oBox = {
+          x: obs.x + oPadX,
+          y: obs.y + oPadY,
+          w: obs.width - oPadX * 2,
+          h: obs.height - oPadY * 2
+        };
+
+        return (
+          dBox.x < oBox.x + oBox.w &&
+          dBox.x + dBox.w > oBox.x &&
+          dBox.y < oBox.y + oBox.h &&
+          dBox.y + dBox.h > oBox.y
+        );
+      }
+
+      function triggerGameOver() {
+        gameState = 'gameover';
+        dino.hurt = true;
+        shake = 0.3;
+        AudioSystem.playGameOver();
+
+        const finalScore = Math.floor(score);
+        if (finalScore > hiScore) {
+          hiScore = finalScore;
+          try {
+            localStorage.setItem(STORAGE_KEY, String(hiScore));
+          } catch (e) {}
+          hiScoreDisplay.textContent = formatScore(hiScore);
+        }
+
+        finalScoreText.textContent = formatScore(finalScore);
+        finalHiText.textContent = formatScore(hiScore);
+
+        gameOverOverlay.classList.remove('hidden');
+        statusBadge.classList.remove('visible');
+        spawnDust(dino.x + 28, dino.y + 24, 16, '#fb7185');
+      }
+
+      // ============================================================
+      // 13. 主更新迴圈
+      // ============================================================
+      let lastTime = 0;
+
+      function scrollProps(list, dtScroll) {
+        for (const p of list) {
+          p.xl -= dtScroll;
+          const scale = p.t / tLane;
+          const sx = vx + (p.xl - vx) * scale;
+          if (sx < -130 * scale * p.size) {
+            const nx = width + (60 + Math.random() * 180) * scale;
+            p.xl = vx + (nx - vx) / scale;
+          }
+        }
+      }
+
+      function update(dt) {
+        gameTime += dt;
+        if (shake > 0) shake = Math.max(0, shake - dt);
+
+        dino.blinkTimer -= dt;
+        if (dino.blinkTimer <= 0) {
+          dino.isBlinking = !dino.isBlinking;
+          dino.blinkTimer = dino.isBlinking ? 0.12 : 2.2 + Math.random() * 2.5;
+        }
+
+        const targetNight = isNightScore(score) ? 1 : 0;
+        nightFactor = lerp(nightFactor, targetNight, Math.min(1, dt * 2.2));
+
+        for (const c of clouds) {
+          c.x -= c.speed * (gameState === 'playing' ? 1.25 : 0.45) * dt;
+          if (c.x < -90) {
+            c.x = width + 70 + Math.random() * 120;
+            c.y = 40 + Math.random() * (hz * 0.5);
+          }
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 320 * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // 場景捲動：遊戲中隨速度；待機時緩慢漂移；結束後停止
+        const scrollSpeed = gameState === 'playing' ? speed : (gameState === 'idle' ? 26 : 0);
+        const dScroll = scrollSpeed * dt;
+        floorScroll = (floorScroll + dScroll) % (TILE * 2);
+        bgScroll = (bgScroll + dScroll) % 200000;
+        scrollProps(backProps, dScroll);
+        scrollProps(frontProps, dScroll);
+
+        if (gameState !== 'playing') return;
+
+        speed = Math.min(MAX_SPEED, BASE_SPEED + Math.floor(score) * 0.55);
+        score += dt * (11 + (speed - BASE_SPEED) * 0.015);
+        const currentScore = Math.floor(score);
+        scoreDisplay.textContent = formatScore(currentScore);
+
+        if (isNightScore(currentScore)) {
+          statusText.textContent = '夜晚模式';
+          statusDot.style.background = '#fcd34d';
+        } else if (currentScore > 300) {
+          statusText.textContent = '飛鳥出現！';
+          statusDot.style.background = '#fb7185';
+        } else {
+          statusText.textContent = '奔跑中';
+          statusDot.style.background = '#4ade80';
+        }
+
+        const milestone = Math.floor(currentScore / 100) * 100;
+        if (milestone > 0 && milestone > lastMilestone) {
+          lastMilestone = milestone;
+          AudioSystem.playScore();
+        }
+
+        dino.runFrame += dt;
+        dino.vy += dino.gravity * dt;
+        dino.y += dino.vy * dt;
+
+        if (dino.y >= groundY - dino.height) {
+          if (!dino.grounded) {
+            spawnDust(dino.x + 22, groundY, 7, '#a7f3d0');
+          }
+          dino.y = groundY - dino.height;
+          dino.vy = 0;
+          dino.grounded = true;
+        }
+
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnObstacle();
+          const minGap = Math.max(0.72, 1.48 - (speed - BASE_SPEED) * 0.0012);
+          spawnTimer = minGap + Math.random() * 0.72;
+        }
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const obs = obstacles[i];
+          obs.x -= (obs.type === 'bird' ? speed * 1.12 : speed) * dt;
+          if (obs.type === 'bird') {
+            obs.wingPhase += dt * 11;
+          }
+
+          if (checkCollision(obs)) {
+            triggerGameOver();
+            break;
+          }
+
+          if (obs.x + obs.width < -50) {
+            obstacles.splice(i, 1);
+          }
+        }
+      }
+
+      function render() {
+        updateScenePalette();
+
+        ctx.save();
+        if (shake > 0) {
+          // 碰撞時輕微放大 + 抖動（放大以避免邊緣露出空白）
+          const k = shake / 0.3;
+          ctx.translate(width / 2, height / 2);
+          ctx.scale(1.025, 1.025);
+          ctx.translate(-width / 2 + (Math.random() - 0.5) * 10 * k, -height / 2 + (Math.random() - 0.5) * 7 * k);
+        }
+
+        drawSky();
+        drawClouds();
+        drawHills();
+        drawFloor();
+        drawTrack();
+
+        // 跑道後方的場景（遠 → 近）
+        for (const p of backProps) drawProp(p);
+
+        // 跑道上的物件：先畫陰影，再畫立體物件
+        for (const obs of obstacles) drawObstacleShadow(obs);
+        const lift = Math.max(0, groundY - (dino.y + dino.height));
+        drawShadow(dino.x + 26, 30, (groundY - hz) * K * 14, lift, 0.38);
+
+        for (const obs of obstacles) drawObstacle(obs);
+        drawDino();
+        drawParticles();
+
+        // 跑道前方的近景（會比跑道物件大，營造縱深）
+        for (const p of frontProps) drawProp(p);
+
+        ctx.restore();
+
+        // 暗角
+        if (vignette) {
+          ctx.fillStyle = vignette;
+          ctx.fillRect(0, 0, width, height);
+        }
+      }
+
+      function gameLoop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+
+        update(dt);
+        render();
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.onload = function () {
+        resizeCanvas();
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
