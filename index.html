@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>藥水樂園</title>
+<style>
+:root{--a:#ffe3ef;--b:#fff3c9;--pop:#ff5c9d;--ink:#6a3560;--line:#8a5a86;--wood:#ffb7a0;--fw:clamp(48px,14vw,66px)}
+body[data-theme="1"]{--a:#d5f8ec;--b:#d6eaff;--pop:#0e9f8a;--ink:#245866;--line:#4d8290;--wood:#8fd6c4}
+body[data-theme="2"]{--a:#efe1ff;--b:#ffdcea;--pop:#8b55e0;--ink:#4f347a;--line:#7a5ca8;--wood:#c6a8f2}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;align-items:center;color:var(--ink);background:linear-gradient(170deg,var(--a),var(--b));font-family:ui-rounded,"Yuanti TC",-apple-system,"Noto Sans TC",sans-serif;padding:calc(10px + env(safe-area-inset-top)) 10px calc(14px + env(safe-area-inset-bottom));overflow-x:hidden}
+body:before,body:after{content:"";position:fixed;inset:-15%;z-index:-1;pointer-events:none;background:radial-gradient(circle at 20% 30%,#fff 0,#fff 9%,transparent 10%),radial-gradient(circle at 82% 18%,#fff 0,#fff 6%,transparent 7%),radial-gradient(circle at 70% 76%,#fff 0,#fff 12%,transparent 13%);opacity:.5;animation:breathe 9s ease-in-out infinite alternate}
+body:after{transform:scaleX(-1);animation-delay:-5s;opacity:.3}
+@keyframes breathe{to{transform:translate(3%,-2%) scale(1.08);opacity:.65}}
+header{display:flex;flex-direction:column;gap:10px;align-items:center;width:100%;max-width:560px}
+h1{margin:0;font-size:1.32rem;font-weight:900;color:var(--pop);text-align:center;letter-spacing:.5px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:100%}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+.btn{font-size:.85rem;font-weight:800;padding:9px 14px;border-radius:99px;border:2px solid var(--pop);background:#fff;box-shadow:0 4px 0 var(--pop)}
+.btn:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 var(--pop)}
+.btn:disabled{opacity:.35}
+.btn.on{background:var(--pop);color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.btn.on:active:not(:disabled){box-shadow:0 1px 0 rgba(0,0,0,.18)}
+#status{min-height:2.8em;margin:10px 0 0;font-size:.86rem;text-align:center}
+#status.warn{color:var(--pop);font-weight:900}
+main{flex:1;display:flex;align-items:center;width:100%;max-width:520px}
+#board{display:flex;flex-wrap:wrap;justify-content:center;gap:30px 10px;width:100%}
+.flask{position:relative;width:var(--fw);padding:0;border:0;background:none;transform-origin:50% 4%;transition:transform .2s}
+.flask:before{content:"";position:absolute;left:-4px;right:-4px;bottom:-7px;height:14px;border-radius:50%;background:radial-gradient(closest-side,#6a356055,transparent);z-index:-1}
+.flask:after{content:"";position:absolute;left:-6px;right:-6px;bottom:-12px;height:5px;background:var(--wood);border-radius:3px;z-index:-2}
+.flask svg{display:block;width:100%;overflow:visible}
+.sel{transform:translateY(-18px);z-index:3}
+.sel svg{animation:wob 1.4s ease-in-out infinite}
+@keyframes wob{25%{transform:rotate(2deg)}75%{transform:rotate(-2deg)}}
+.mark{fill:#fff3;stroke:var(--line);stroke-width:2;stroke-dasharray:5 4;animation:pulse .8s infinite alternate}
+@keyframes pulse{to{opacity:.3}}
+.flask text{fill:var(--ink);font-size:15px;font-weight:800}
+.no .lip{stroke:#ff3b55;stroke-width:5;filter:drop-shadow(0 0 6px #ff3b55)}
+.full{stroke:#ff3b55;stroke-width:3;stroke-dasharray:6 4;opacity:0}
+.no .full{opacity:1}
+.shake svg{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-6px)}50%{transform:translateX(6px)}75%{transform:translateX(-3px)}}
+.cork,.ring{opacity:0}
+.done .cork{opacity:1}
+.done .ring{animation:ring .7s ease-out}
+.ring{fill:none;stroke:#ffb300;stroke-width:3;transform-origin:35px 120px}
+@keyframes ring{from{opacity:1;transform:scale(.5)}to{opacity:0;transform:scale(1.5)}}
+.hint svg{filter:drop-shadow(0 0 9px #ffb300)}
+footer{font-size:.72rem;opacity:.75;text-align:center;max-width:420px}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.overlay{position:fixed;inset:0;z-index:10;background:#6a356080;display:none;align-items:flex-end;justify-content:center}
+.overlay.show{display:flex}
+.sheet{width:min(100%,460px);max-height:85dvh;overflow:auto;background:var(--a);border-radius:24px 24px 0 0;padding:20px 16px calc(24px + env(safe-area-inset-bottom));text-align:center;animation:up .25s}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sheet h2{margin:.2em 0 .8em;font-size:1.15rem;color:var(--pop)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}
+.grid .btn{border-radius:12px;padding:8px 0;line-height:1.3}
+.grid small{display:block;font-size:.6rem}
+.setRow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 4px 8px;font-size:.92rem;font-weight:800}
+.opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:6px}
+.opts .btn{font-size:.8rem;padding:10px 13px}
+.sheet .foot{margin-top:18px}
+.shell{fill:none;stroke:var(--line);stroke-width:3}.face{fill:#4a2545}.done .face{animation:hop .5s}
+@keyframes hop{50%{transform:translateY(-8px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<h1 id="title"></h1>
+<div class="bar">
+<button class="btn" id="levels">關卡</button><button class="btn" id="undo">復原</button><button class="btn" id="restart">重開</button><button class="btn" id="hint">提示</button><button class="btn" id="settings">⚙️ 設定</button>
+</div>
+</header>
+<p id="status" role="status"></p>
+<main><div id="board"></div></main>
+<footer>頂部連續同色會一起倒出；目標瓶須為空或頂色相符，且容量足夠。</footer>
+<canvas id="fx"></canvas>
+<div class="overlay" id="overlay"><div class="sheet" id="sheet"></div></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<clipPath id="c"><path d="M22 12V35C22 45 11 47 11 60V190Q11 211 35 211T59 190V60C59 47 48 45 48 35V12Z"/></clipPath>
+<linearGradient id="g"><stop stop-color="#000" stop-opacity=".25"/><stop offset=".3" stop-color="#fff" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
+</defs></svg>
+<script>
+/* 禁止滑鼠右鍵選單 */
+document.addEventListener("contextmenu", function(e){
+  e.preventDefault();
+  e.stopPropagation();
+  return false;
+}, { passive: false });
+
+const CONFIG={FLASK_CAPACITY:4,STORAGE_KEY:"water_sort_puzzle_save_v2",OLD_KEY:"water_sort_puzzle_level_v1",
+FLY_MS:165,POUR_BASE_MS:120,POUR_UNIT_MS:55,BOUNCE_MS:170,BACK_MS:150,STREAM_IN_MS:70,
+NEXT_LEVEL_DELAY_MS:650,SHAKE_DURATION_MS:600,TILT:[55,75],
+THEMES:["🍓 草莓牛奶","🌿 薄荷蘇打","🍇 葡萄棉花糖"],
+COLORS:{red:"#ff5468",blue:"#4f8cff",green:"#3fc86c",yellow:"#ffd23a",purple:"#a467ee",orange:"#ff9433",cyan:"#35d3e3",pink:"#ff9fd3"}};
+/* 關卡：一行一關；空格分隔燒瓶，字母由瓶底排到瓶口，_ 代表空瓶 */
+const KEY={r:"red",b:"blue",g:"green",y:"yellow",p:"purple",o:"orange",c:"cyan",k:"pink"};
+const BASE_LEVELS=[
+"rbrb brbr _",
+"rbgr grbg bgrb _",
+"ybyr rybr bryb _",
+"rbgy yrbg gyrb bgyr _ _",
+"pbrg bpgr grpb rgbp _ _",
+"robg prob gpro bgpr obgp _ _",
+"yybr gprb bryg pgpy rbgp _ _",
+"rbgy porb gypo bgyp orbg ypor _ _",
+"ckrb ygck rbyg krby gckr bygc _ _",
+"rbgy pocr bgyp ocrb gypo crbg ypoc _ _",
+"yygy gpko kpop oggp koyk _ _",
+"grkb bgkg rrcg rcck cbbk _ _",
+"gbky gpgg bpyp ybky bkpk _ _",
+"cycc rygy gckg kyrg kkrr _ _",
+"prgr cyyg bcyb crgp rypc bpgb _ _",
+"krgk rpbb pbgo opok rokg rgpb _ _",
+"ykkc kgbg gkrb gbbc yryc ryrc _ _",
+"pkck rrcy grrk ccgy yygp ppgk _ _",
+"gbgr rpgo boyy oyro bprg bpyp _ _",
+"pbpb oycy pggb ropy bgrg cooy crrc _ _",
+"bygk gkcg boor ryyg kbko crrc oycb _ _",
+"gpry ckpr gpkc kccp ybrb ybry ggkb _ _",
+"bgyr kgyk pybo pypb opgo rogk brkr _ _",
+"rppg gyyo ccyc kokr oryg rogk cppk _ _",
+"poyo rogk gypk kbkp ryob rbgb pyrg _ _",
+"krby cbkp grcr ygyo pkoo pbgb orky cgcp _ _",
+"oybr brgb krgp ckrc copg oyby cgyo kkpp _ _",
+"gbbr goyk rgkr pgcc kpro kycb poby cpyo _ _",
+"cgyr ogrk rboy cybg pkcr opgc pykb pkob _ _",
+"kykg bycy obrb okpr ykoc pbpp gccr ogrg _ _"
+];
+const ALL_KEYS=Object.keys(KEY);
+function mulberry32(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function isValidLevelStr(str){
+  const parts=str.trim().split(/\s+/);
+  if(parts.length<3)return false;
+  const counts={};
+  let emptyCount=0,solvedFlasks=0;
+  for(const p of parts){
+    if(p==="_"){emptyCount++;continue}
+    if(p.length>CONFIG.FLASK_CAPACITY)return false;
+    for(const ch of p){
+      if(!KEY[ch])return false;
+      counts[ch]=(counts[ch]||0)+1;
+    }
+    if(p.length===CONFIG.FLASK_CAPACITY&&[...p].every(c=>c===p[0]))solvedFlasks++;
+  }
+  if(emptyCount<1)return false;
+  const keys=Object.keys(counts);
+  if(!keys.length)return false;
+  for(const k of keys)if(counts[k]!==CONFIG.FLASK_CAPACITY)return false;
+  return solvedFlasks===0;
+}
+function generateOneLevel(lv,targetTotal,salt=0){
+  const tier=(lv-BASE_LEVELS.length)/(targetTotal-BASE_LEVELS.length);
+  const colorCount=lv<55?7:8;
+  const emptyCount=2;
+  const colors=ALL_KEYS.slice(0,colorCount);
+  const rng=mulberry32(20261222+lv*977+salt*104729);
+  const flasks=colors.map(c=>Array(CONFIG.FLASK_CAPACITY).fill(c));
+  for(let e=0;e<emptyCount;e++)flasks.push([]);
+  const steps=Math.round(80+tier*175);
+  let lastFrom=-1,lastTo=-1;
+  for(let s=0;s<steps;s++){
+    const candidates=[];
+    for(let i=0;i<flasks.length;i++){
+      if(!flasks[i].length)continue;
+      const top=flasks[i][flasks[i].length-1];
+      let run=0;
+      for(let k=flasks[i].length-1;k>=0&&flasks[i][k]===top;k--)run++;
+      for(let j=0;j<flasks.length;j++){
+        if(i===j||(i===lastTo&&j===lastFrom))continue;
+        const free=CONFIG.FLASK_CAPACITY-flasks[j].length;
+        if(free<=0)continue;
+        const moveCount=Math.min(run,free,1+Math.floor(rng()*run));
+        let weight=1;
+        if(flasks[j].length&&flasks[j][flasks[j].length-1]===top)weight*=0.35;
+        if(!flasks[j].length)weight*=1.35;
+        if(flasks[i].length===CONFIG.FLASK_CAPACITY&&run===CONFIG.FLASK_CAPACITY)weight*=2.1;
+        candidates.push({i,j,moveCount,weight});
+      }
+    }
+    if(!candidates.length)break;
+    const totalW=candidates.reduce((acc,x)=>acc+x.weight,0);
+    let r=rng()*totalW,pick=candidates[candidates.length-1];
+    for(const c of candidates){r-=c.weight;if(r<=0){pick=c;break}}
+    for(let m=0;m<pick.moveCount;m++)flasks[pick.j].push(flasks[pick.i].pop());
+    lastFrom=pick.i;lastTo=pick.j;
+  }
+  for(let i=0;i<flasks.length;i++){
+    if(flasks[i].length===CONFIG.FLASK_CAPACITY&&flasks[i].every(c=>c===flasks[i][0])){
+      const other=(i+1)%colorCount;
+      if(flasks[other].length){
+        const tmp=flasks[i].pop();
+        flasks[i].push(flasks[other].pop());
+        flasks[other].push(tmp);
+      }
+    }
+  }
+  return flasks.map(f=>f.length?f.join(""): "_").join(" ");
+}
+function buildGeneratedLevels(targetTotal){
+  const out=[];
+  for(let lv=BASE_LEVELS.length;lv<targetTotal;lv++){
+    let candidate=generateOneLevel(lv,targetTotal,0);
+    for(let salt=1;salt<=8&&!isValidLevelStr(candidate);salt++){
+      candidate=generateOneLevel(lv,targetTotal,salt);
+    }
+    out.push(candidate);
+  }
+  return out;
+}
+const RAW_LEVELS=[...BASE_LEVELS,...buildGeneratedLevels(100)];
+const LEVELS=RAW_LEVELS.map((s,idx)=>{
+  const safe=isValidLevelStr(s)?s:BASE_LEVELS[idx%BASE_LEVELS.length];
+  return safe.split(" ").map(f=>f==="_"?[]:[...f].map(c=>KEY[c]));
+});
+const $=id=>document.getElementById(id),CAP=CONFIG.FLASK_CAPACITY,N=LEVELS.length;
+const state={levelIndex:0,flasks:[],history:[],selectedIndex:null,isAnimating:false,moves:0,undos:0,combo:0};
+const clone=f=>f.map(x=>x.slice()),els=()=>[...$("board").children];
+
+/* 存檔（相容 v1 的純數字關卡索引） */
+let save={level:0,unlocked:0,best:{},mute:false,theme:0};
+try{const s=JSON.parse(localStorage.getItem(CONFIG.STORAGE_KEY));
+if(s)Object.assign(save,s);else{const o=Number(localStorage.getItem(CONFIG.OLD_KEY));if(Number.isInteger(o)&&o>=0&&o<N)save.unlocked=o}}catch(_){}
+const persist=()=>{try{localStorage.setItem(CONFIG.STORAGE_KEY,JSON.stringify(save))}catch(_){}};
+
+/* 音效與震動 */
+let ac;
+function tone(f,d=.12,at=0,type="sine",to=f,v=.12){if(save.mute)return;try{
+ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=="running")ac.resume();
+const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);
+g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(v,t+.015);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d+.02)}catch(_){}}
+const sfx={pick:()=>tone(1100,.12,0,"sine",450),
+pour:ms=>{for(let t=0;t<ms;t+=50){const f=260+t*.6+Math.random()*180;tone(f,.06,t/1000,"sine",f*1.6,.06)}},
+ok:n=>{const f=440*2**(Math.min(n,8)/6);tone(f,.1);tone(f*1.25,.16,.08)},
+seal:()=>[523,659,784].forEach(f=>tone(f,.5,0,"triangle")),
+err:()=>tone(130,.2,0,"square",80,.08),
+win:()=>[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,.3,i*.12,"triangle"))};
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(_){}};
+
+/* 單一 rAF：補間、粒子、水柱 */
+const cv=$("fx"),cx=cv.getContext("2d");let tweens=[],parts=[],stream=null,raf=0,last=0;
+function size(){const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;cx.setTransform(d,0,0,d,0,0)}
+addEventListener("resize",size);size();
+const kick=()=>{if(!raf){last=performance.now();raf=requestAnimationFrame(loop)}};
+const tween=(ms,fn)=>new Promise(res=>{tweens.push({t0:performance.now(),ms,fn,res});kick()});
+function burst(x,y,color,n,star){for(let i=0;i<n&&parts.length<120;i++)parts.push({x,y,vx:(Math.random()-.5)*(star?220:90),vy:-Math.random()*(star?230:110),life:star?.9:.4,color,star})}
+function loop(now){const dt=Math.min(.04,Math.max(0,now-last)/1000);last=now;
+tweens=tweens.filter(w=>{const p=Math.min(1,Math.max(0,(now-w.t0)/w.ms));w.fn(p);if(p<1)return true;w.res()});
+cx.clearRect(0,0,innerWidth,innerHeight);
+if(stream){const{x0,y0,x1,y1,color,head}=stream;cx.lineCap="round";
+for(const[c,w]of[[color,7],["#fff8",2]]){cx.strokeStyle=c;cx.lineWidth=w+Math.sin(now/45);cx.beginPath();
+for(let i=0;i<=16;i++){const t=i/16*head,u=1-t;const x=u*u*x0+2*u*t*x1+t*t*x1,y=u*u*y0+2*u*t*(y0-14)+t*t*y1;i?cx.lineTo(x,y):cx.moveTo(x,y)}cx.stroke()}
+if(head===1&&Math.random()<.6)burst(x1,y1,color,1)}
+parts=parts.filter(p=>(p.life-=dt)>0);
+for(const p of parts){p.vy+=520*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;cx.globalAlpha=Math.min(1,p.life*2);cx.fillStyle=p.color;
+if(p.star){cx.font="15px serif";cx.fillText("✦",p.x,p.y)}else{cx.beginPath();cx.arc(p.x,p.y,2.5,0,7);cx.fill()}}
+cx.globalAlpha=1;raf=tweens.length||parts.length||stream?requestAnimationFrame(loop):0}
+const ease=p=>p<.5?2*p*p:1-(2-2*p)**2/2;
+
+/* 燒瓶繪製 */
+const SHELL='M19 12V34C19 43 8 46 8 59V190Q8 214 35 214T62 190V59C62 46 51 43 51 34V12';
+function flaskSVG(){return `<svg viewBox="0 0 70 220"><ellipse class="ring" cx="35" cy="120" rx="36" ry="100"/><path d="${SHELL}" fill="#fff9"/>
+<g clip-path="url(#c)"><g class="liq"></g><rect x="8" y="12" width="54" height="202" fill="url(#g)"/></g>
+<path d="${SHELL}" class="shell"/>
+<path d="M15 66V180M24 17V33" stroke="#fff" stroke-opacity=".6" stroke-width="3" stroke-linecap="round" fill="none"/>
+<path d="M45 92h11M49 112h7M45 132h11M49 152h7M45 172h11" stroke="var(--line)" stroke-opacity=".5"/><path d="M20 209q15 7 30 0" stroke="#fffa" stroke-width="2" fill="none"/>
+<rect class="lip" x="14" y="4" width="42" height="10" rx="5" fill="#fff" stroke="var(--line)" stroke-width="3"/>
+<path class="cork" d="M22-9h26l-3 16H25Z" fill="#ffb7a0" stroke="#c4664f" stroke-width="2"/><line class="full" x1="6" x2="64" y1="52" y2="52"/><g class="face"><circle cx="26" cy="185" r="3"/><circle cx="44" cy="185" r="3"/><path d="M31 190q4 5 8 0" fill="none" stroke="#4a2545" stroke-width="2" stroke-linecap="round"/><g fill="#ff6f9f" opacity=".6"><ellipse cx="19" cy="192" rx="4" ry="2.5"/><ellipse cx="51" cy="192" rx="4" ry="2.5"/></g></g><g class="ui"></g></svg>`}
+/* layers: [[color, 格數]]；tilt 讓液面維持水平 */
+function paint(el,layers,tilt=0){let y=212,h="",top=212;const segs=[];
+for(const[c,a]of layers){const s=segs[segs.length-1];s&&s[0]===c?s[1]+=a:segs.push([c,a])}
+segs.forEach(([c,a],i)=>{const t=y-a*40,col=CONFIG.COLORS[c]||c;
+h+=`<rect x="-110" y="${t}" width="290" height="${a*40+(i?1:160)}" fill="${col}"/>`;
+if(a>0){h+=`<ellipse cx="35" cy="${t}" rx="${tilt?90:25}" ry="3.5" fill="${col}"/><ellipse cx="35" cy="${t}" rx="${tilt?90:23}" ry="2.2" fill="#fff" opacity=".45"/>`;
+for(let k=40;k<a*40-9;k+=40)h+=`<ellipse cx="35" cy="${y-k}" rx="20" ry="2" fill="#fff" opacity=".12"/>`;
+h+=`<circle cx="21" cy="${t+14}" r="2" fill="#fff7"/><circle cx="43" cy="${t+27}" r="1.3" fill="#fff6"/>`}y=t});
+top=y;const g=el.querySelector(".liq");g.innerHTML=h;g.setAttribute("transform",`rotate(${-tilt} 35 ${top})`);return top}
+const units=f=>f.map(c=>[c,1]);
+const solved=f=>f.length===CAP&&f.every(c=>c===f[0]);
+
+function getTopColorAndCount(flask) {
+      if (flask.length === 0) return { color: null, count: 0 };
+      const topColor = flask[flask.length - 1];
+      let count = 0;
+      for (let i = flask.length - 1; i >= 0; i--) {
+        if (flask[i] === topColor) count++;
+        else break;
+      }
+      return { color: topColor, count };
+    }
+function canPour(fromIdx, toIdx) {
+      if (fromIdx === toIdx) return { ok: false, reason: "" };
+      const from = state.flasks[fromIdx];
+      const to = state.flasks[toIdx];
+
+      if (from.length === 0) {
+        return { ok: false, reason: "來源燒瓶是空的" };
+      }
+
+      const { color, count } = getTopColorAndCount(from);
+      const remaining = CONFIG.FLASK_CAPACITY - to.length;
+
+      if (remaining <= 0) {
+        return { ok: false, reason: "目標燒瓶已滿" };
+      }
+
+      if (to.length > 0 && to[to.length - 1] !== color) {
+        return { ok: false, reason: "頂部顏色不相符，無法倒入" };
+      }
+
+      if (remaining < count) {
+        return { ok: false, reason: `目標容量不足（需要 ${count} 格，僅剩 ${remaining} 格）` };
+      }
+
+      return { ok: true, color, count };
+    }
+
+const checkWin=()=>state.flasks.every(f=>!f.length||solved(f));
+function legal(){const r=[];state.flasks.forEach((f,i)=>state.flasks.forEach((t,j)=>{if(i!==j&&canPour(i,j).ok&&!solved(f)&&!(!t.length&&f.every(c=>c===f[0])))r.push([i,j])}));return r}
+/* 啟發式深度搜尋：回傳通往通關的第一步 */
+function solve(){const seen=new Set();let nodes=0,cut=false;
+const sig=s=>s.map(f=>f.join(",")).sort().join("|");
+function dfs(s){if(s.every(f=>!f.length||solved(f)))return[];const key=sig(s);if(seen.has(key))return;seen.add(key);if(++nodes>45000){cut=true;return}
+const ms=[];s.forEach((a,i)=>s.forEach((b,j)=>{if(i===j||!a.length||solved(a))return;const{color,count}=getTopColorAndCount(a);
+if(CAP-b.length<count||(b.length&&b[b.length-1]!==color)||(!b.length&&count===a.length))return;
+const score=(b.length?4:0)+(b.length+count===CAP?3:0)+(a.length===count?2:0);
+ms.push([i,j,count,score])}));
+ms.sort((a,b)=>b[3]-a[3]);for(const[i,j,n]of ms){const t=clone(s);t[j].push(...t[i].splice(-n));const r=dfs(t);if(r)return[[i,j],...r]}}
+const path=dfs(state.flasks);return{move:path&&path[0],dead:!path&&!cut}}
+
+function status(m,warn){$("status").textContent=m;$("status").className=warn?"warn":""}
+function header(){$("title").textContent=`🧪 藥水樂園 第 ${state.levelIndex+1} / ${N} 關`;$("undo").disabled=!state.history.length;
+document.body.dataset.theme=save.theme}
+function render(){header();els().forEach((el,i)=>{const f=state.flasks[i],sel=state.selectedIndex===i;
+el.className="flask"+(sel?" sel":"")+(solved(f)?" done":"");el.style.cssText="";paint(el,units(f));let ui="";
+if(sel){const{count}=getTopColorAndCount(f),y=212-f.length*40;ui=`<rect class="mark" x="12" y="${y}" width="46" height="${count*40}" rx="6"/><text x="50" y="0">×${count}</text>`}
+el.querySelector(".ui").innerHTML=ui;el.setAttribute("aria-label",`燒瓶 ${i+1}：${f.join(",")||"空"}`)})}
+function loadLevel(i){if(state.isAnimating)return;Object.assign(state,{levelIndex:i,flasks:clone(LEVELS[i]),history:[],selectedIndex:null,moves:0,undos:0,combo:0});
+save.level=i;persist();$("overlay").classList.remove("show");
+$("board").innerHTML=state.flasks.map(()=>`<button class="flask">${flaskSVG()}</button>`).join("");
+els().forEach((el,k)=>el.onclick=()=>click(k));status("點選燒瓶，再點目標燒瓶倒水");render()}
+
+function refuse(i,msg,full){const el=els()[i];el.classList.remove("shake","no");void el.offsetWidth;el.classList.add("shake","no");if(!full)el.querySelector(".full").style.display="none";
+setTimeout(()=>{el.classList.remove("shake","no");el.querySelector(".full").style.display=""},CONFIG.SHAKE_DURATION_MS);status(msg,true);sfx.err();buzz([30,40,30])}
+function click(i){if(state.isAnimating)return;const from=state.selectedIndex;
+if(from===null){if(!state.flasks[i].length)return refuse(i,"請先選取裝有液體的燒瓶");state.selectedIndex=i;sfx.pick();buzz(10);status(`準備倒出 ${getTopColorAndCount(state.flasks[i]).count} 格`);return render()}
+if(from===i){state.selectedIndex=null;status("已取消選取");return render()}
+const c=canPour(from,i);
+if(!c.ok){state.selectedIndex=null;state.combo=0;render();return refuse(i,c.reason,/容量|已滿/.test(c.reason))}
+pour(from,i,c)}
+
+async function pour(a,b,{color,count}){state.isAnimating=true;
+const src=els()[a],dst=els()[b],before=clone(state.flasks);
+state.history.push(before);for(let k=0;k<count;k++)state.flasks[b].push(state.flasks[a].pop());state.selectedIndex=null;state.moves++;state.combo++;header();
+src.className="flask";src.querySelector(".ui").innerHTML="";src.style.cssText="transition:none;transform:none;z-index:4";
+const s=src.getBoundingClientRect(),d=dst.getBoundingClientRect(),dc=d.left+d.width/2;
+const dir=dc>innerWidth/2+1?1:dc<innerWidth/2-1?-1:s.left<d.left?1:-1;
+const deg=Math.min(CONFIG.TILT[1],CONFIG.TILT[0]+(CAP-before[a].length)*6+count*2),k=s.width/70;
+const mx=dc-dir*24*k,my=d.top-26*k,dx=mx-(s.left+s.width/2),dy=my-(s.top+9*k);
+const A=before[a].length,B=before[b].length,col=CONFIG.COLORS[color];
+const srcL=m=>[...units(before[a].slice(0,A-count)),[color,count-m]];
+const dstL=m=>[...units(before[b]),[color,m]];
+const pose=(p,l)=>{src.style.transform=`translate(${dx*p}px,${dy*p-18*(1-p)}px) rotate(${dir*deg*p}deg)`;paint(src,l,dir*deg*p)};
+await tween(CONFIG.FLY_MS,p=>pose(ease(p),srcL(0)));
+const ms=CONFIG.POUR_BASE_MS+CONFIG.POUR_UNIT_MS*count;sfx.pour(ms);
+const x0=mx+dir*14*k,y0=my+3*k,surf=u=>d.top+(212-u*40)*k;
+stream={x0,y0,x1:dc,y1:surf(B),color:col,head:0};
+await tween(CONFIG.STREAM_IN_MS,p=>stream.head=p);
+await tween(ms,p=>{paint(src,srcL(count*p),dir*deg);paint(dst,dstL(count*p));stream.y1=surf(B+count*p)});
+stream=null;
+const full=solved(state.flasks[b]);
+sfx.ok(state.combo);buzz(15);
+const bounce=tween(CONFIG.BOUNCE_MS,p=>paint(dst,dstL(count+Math.sin(p*Math.PI*3)*(1-p)*.18)));
+const back=tween(CONFIG.BACK_MS,p=>pose(1-ease(p),srcL(count)));
+await Promise.all([bounce,back]);
+render();state.isAnimating=false;
+if(full){sfx.seal();buzz([20,30,60]);dst.classList.add("shake");setTimeout(()=>dst.classList.remove("shake"),300);burst(dc,d.top+40,"#ffb300",22,true);kick()}
+status(state.combo>1?`Combo ×${state.combo}！${state.combo>4?"煉金大師！":state.combo>2?"手感火熱！":"漂亮！"}`:"倒水成功！");
+if(checkWin())return win();
+if(!legal().length){state.combo=0;status("已無可執行倒水，建議復原或重開",true)}}
+
+function sheet(html){$("sheet").innerHTML=html;$("overlay").classList.add("show")}
+function win(){state.isAnimating=true;const i=state.levelIndex,m=state.moves;
+save.best[i]=Math.min(m,save.best[i]?.moves??save.best[i]??1e9);const next=(i+1)%N;
+save.unlocked=Math.max(save.unlocked,Math.min(i+1,N-1));save.level=next;persist();status("本關已完成！");
+setTimeout(()=>{state.isAnimating=false;sfx.win();burst(innerWidth/2,innerHeight*.45,"#ffb300",50,true);kick();
+sheet(`<h2>${i===N-1?"全部通關！":`第 ${i+1} 關通關！`}</h2><p>🎉 步數 ${m} 復原 ${state.undos} 次</p><button class="btn" id="again">再玩一次</button> <button class="btn" id="next">${i===N-1?"從第 1 關再挑戰":"下一關"}</button>`);
+$("next").onclick=()=>loadLevel(next);$("again").onclick=()=>loadLevel(i)},CONFIG.NEXT_LEVEL_DELAY_MS)}
+
+/* 設定頁 */
+function openSettings(){
+  sheet(`<h2>⚙️ 設定</h2>
+  <div class="setRow"><span>🎨 主題</span></div>
+  <div class="opts">${CONFIG.THEMES.map((t,i)=>`<button class="btn${save.theme===i?" on":""}" data-t="${i}">${t}</button>`).join("")}</div>
+  <div class="setRow"><span>🔊 音效</span><button class="btn${save.mute?"":" on"}" id="soundBtn">${save.mute?"🔇 靜音":"🔊 開啟"}</button></div>
+  <div class="foot"><button class="btn" id="closeSet">關閉</button></div>`);
+  $("sheet").querySelectorAll("[data-t]").forEach(x=>x.onclick=()=>{save.theme=+x.dataset.t;persist();header();openSettings()});
+  $("soundBtn").onclick=()=>{save.mute=!save.mute;persist();header();sfx.pick();openSettings()};
+  $("closeSet").onclick=()=>$("overlay").classList.remove("show");
+}
+
+$("settings").onclick=()=>{if(state.isAnimating)return;openSettings()};
+$("levels").onclick=()=>{if(state.isAnimating)return;sheet(`<h2>選擇關卡</h2><div class="grid">${LEVELS.map((_,i)=>{const b=save.best[i]?.moves??save.best[i];
+return `<button class="btn" data-i="${i}" ${i>save.unlocked?"disabled":""}>${i>save.unlocked?"🔒":i+1}<small>${b?b+" 步":" "}</small></button>`}).join("")}</div><button class="btn" id="close">關閉</button>`);
+$("sheet").querySelectorAll("[data-i]").forEach(x=>x.onclick=()=>loadLevel(+x.dataset.i));$("close").onclick=()=>$("overlay").classList.remove("show")};
+$("undo").onclick=()=>{if(state.isAnimating||!state.history.length)return;state.flasks=state.history.pop();state.selectedIndex=null;state.moves--;state.undos++;state.combo=0;status("已復原上一步");render()};
+$("restart").onclick=()=>loadLevel(state.levelIndex);
+$("hint").onclick=()=>{if(state.isAnimating)return;const{move,dead}=solve(),m=move||!dead&&legal()[0];
+if(!m)return status("目前盤面已無法通關，建議復原或重開",true);state.selectedIndex=null;render();m.forEach(i=>els()[i].classList.add("hint"));status(`提示：把第 ${m[0]+1} 瓶倒入第 ${m[1]+1} 瓶`)};
+
+/* 開啟時固定從第一關開始 */
+loadLevel(0);
+</script>
+</body>
+</html>
