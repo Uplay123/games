@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Mini Arcade - 滑動即玩遊戲廳</title>
+  <style>
+    :root {
+      --bg-color: #09090b;
+      --accent: #00f2ea;
+      --accent-2: #ff0050;
+      --text-main: #ffffff;
+      --text-sub: #a1a1aa;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      overflow: hidden;
+    }
+
+    /* 頂部懸浮導覽 */
+    .top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: calc(56px + env(safe-area-inset-top));
+      padding: env(safe-area-inset-top) 20px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 50;
+      pointer-events: none;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.75) 0%, transparent 100%);
+      transition: opacity 0.3s ease;
+    }
+
+    .brand {
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .page-indicator {
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(8px);
+      padding: 4px 12px;
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* 垂直滑動容器 */
+    .feed-container {
+      width: 100%;
+      height: 100dvh;
+      overflow-y: scroll;
+      scroll-snap-type: y mandatory;
+      scroll-behavior: smooth;
+      scrollbar-width: none; /* Firefox */
+    }
+
+    .feed-container::-webkit-scrollbar {
+      display: none; /* Chrome/Safari */
+    }
+
+    .feed-container.locked {
+      overflow-y: hidden;
+    }
+
+    /* 單一遊戲卡片 */
+    .game-slide {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      background: #121215;
+      overflow: hidden;
+    }
+
+    /* 遊戲 Iframe */
+    .game-iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #000;
+      display: block;
+    }
+
+    /* Loading 骨架屏與動畫 */
+    .loader-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, #1e1e26 0%, #09090b 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 10;
+      transition: opacity 0.4s ease, visibility 0.4s ease;
+    }
+
+    .loader-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border: 4px solid rgba(255, 255, 255, 0.1);
+      border-top-color: var(--accent);
+      border-right-color: var(--accent-2);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+      margin-bottom: 16px;
+    }
+
+    .loader-text {
+      font-size: 0.95rem;
+      color: var(--text-sub);
+      letter-spacing: 1px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* 預覽模式互動遮罩 (防止 iframe 吃掉滑動事件) */
+    .preview-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 24px 20px calc(32px + env(safe-area-inset-bottom));
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.35) 35%, transparent 65%);
+      cursor: pointer;
+      transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+
+    .preview-overlay.playing {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .game-info {
+      max-width: 85%;
+    }
+
+    .game-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(0, 242, 234, 0.2);
+      color: var(--accent);
+      border: 1px solid rgba(0, 242, 234, 0.4);
+      margin-bottom: 10px;
+    }
+
+    .game-title {
+      font-size: 1.75rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.6);
+    }
+
+    .game-desc {
+      font-size: 0.92rem;
+      color: #d4d4d8;
+      line-height: 1.4;
+      margin-bottom: 18px;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    }
+
+    .play-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(90deg, var(--accent), #00c6ff);
+      color: #000;
+      font-weight: 800;
+      font-size: 1rem;
+      padding: 12px 26px;
+      border-radius: 30px;
+      border: none;
+      box-shadow: 0 6px 20px rgba(0, 242, 234, 0.35);
+      transition: transform 0.15s ease;
+    }
+
+    .play-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* 遊玩模式下的返回按鈕 */
+    .exit-play-btn {
+      position: fixed;
+      top: calc(14px + env(safe-area-inset-top));
+      left: 16px;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 15, 20, 0.8);
+      backdrop-filter: blur(10px);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 8px 16px;
+      border-radius: 24px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-10px);
+      transition: all 0.25s ease;
+    }
+
+    .exit-play-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    /* 桌面端鍵盤提示 */
+    .desktop-hint {
+      position: fixed;
+      right: 20px;
+      bottom: 24px;
+      z-index: 40;
+      font-size: 0.78rem;
+      color: rgba(255, 255, 255, 0.7);
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(6px);
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      pointer-events: none;
+    }
+
+    .desktop-hint kbd {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: monospace;
+      color: #fff;
+      margin: 0 2px;
+    }
+
+    @media (max-width: 768px) {
+      .desktop-hint {
+        display: none;
+      }
+    }
+
+    /* 隱藏頂部列 (遊玩中) */
+    body.is-playing .top-bar {
+      opacity: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 頂部狀態列 -->
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>ARCADE PLAY</span>
+    </div>
+    <div class="page-indicator" id="pageIndicator">1 / 3</div>
+  </header>
+
+  <!-- 遊玩時顯示的返回滑動按鈕 -->
+  <button class="exit-play-btn" id="exitPlayBtn">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>
+    返回滑動切換
+  </button>
+
+  <!-- 主垂直滑動容器 -->
+  <main class="feed-container" id="feedContainer"></main>
+
+  <!-- 桌面端操作提示 -->
+  <div class="desktop-hint">
+    <kbd>Space</kbd> / <kbd>↓</kbd> 下一個 &nbsp;|&nbsp; <kbd>Shift</kbd>+<kbd>Space</kbd> / <kbd>↑</kbd> 上一個
+  </div>
+
+  <!-- 內嵌遊戲 JSON 設定檔 -->
+  <script id="games-data" type="application/json">
+    [
+      {
+        "id": "bubble-shooter",
+        "title": "Bubble Shooter",
+        "tag": "經典射擊",
+        "desc": "瞄準相同顏色的泡泡並消除，挑戰精準角度與連擊高分！",
+        "url": "https://uplay123.github.io/games/Bubble_shooter/"
+      },
+      {
+        "id": "tile-match",
+        "title": "Tile Match",
+        "tag": "益智消除",
+        "desc": "找出三個相同的方塊進行配對消除，考驗你的眼力與規劃策略。",
+        "url": "https://uplay123.github.io/games/Tile_match/"
+      },
+      {
+        "id": "flip-fun",
+        "title": "Flip Fun",
+        "tag": "反應挑戰",
+        "desc": "快節奏翻轉趣味小遊戲，隨時隨地來一場輕鬆解壓的挑戰。",
+        "url": "https://uplay123.github.io/games/Flip_fun/"
+      }
+    ]
+  </script>
+
+  <script>
+    (function () {
+      const games = JSON.parse(document.getElementById('games-data').textContent);
+      const container = document.getElementById('feedContainer');
+      const pageIndicator = document.getElementById('pageIndicator');
+      const exitPlayBtn = document.getElementById('exitPlayBtn');
+
+      let currentIndex = 0;
+      let isPlaying = false;
+
+      // 1. 動態生成遊戲卡片 DOM
+      games.forEach((game, index) => {
+        const slide = document.createElement('section');
+        slide.className = 'game-slide';
+        slide.dataset.index = index;
+        slide.dataset.url = game.url;
+
+        slide.innerHTML = `
+          <div class="loader-overlay">
+            <div class="spinner"></div>
+            <div class="loader-text">正在載入 ${game.title}...</div>
+          </div>
+          <iframe class="game-iframe" allow="autoplay; fullscreen; gamepad; clipboard-write" loading="lazy"></iframe>
+          <div class="preview-overlay">
+            <div class="game-info">
+              <span class="game-tag">${game.tag}</span>
+              <h2 class="game-title">${game.title}</h2>
+              <p class="game-desc">${game.desc}</p>
+              <button class="play-btn" type="button">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                點擊立即遊玩
+              </button>
+            </div>
+          </div>
+        `;
+
+        const overlay = slide.querySelector('.preview-overlay');
+        overlay.addEventListener('click', () => enterPlayMode(slide));
+
+        container.appendChild(slide);
+      });
+
+      const slides = Array.from(document.querySelectorAll('.game-slide'));
+
+      // 2. 進入 / 退出遊玩模式
+      function enterPlayMode(slide) {
+        const iframe = slide.querySelector('.game-iframe');
+        const overlay = slide.querySelector('.preview-overlay');
+
+        // 確保 iframe 已經開始載入
+        if (!iframe.src) {
+          loadSlideGame(slide);
+        }
+
+        isPlaying = true;
+        document.body.classList.add('is-playing');
+        container.classList.add('locked');
+        overlay.classList.add('playing');
+        exitPlayBtn.classList.add('visible');
+
+        // 聚焦 iframe 讓鍵盤操作直接進入遊戲
+        setTimeout(() => {
+          iframe.focus();
+        }, 100);
+      }
+
+      function exitPlayMode() {
+        isPlaying = false;
+        document.body.classList.remove('is-playing');
+        container.classList.remove('locked');
+        exitPlayBtn.classList.remove('visible');
+
+        slides.forEach((slide) => {
+          slide.querySelector('.preview-overlay').classList.remove('playing');
+        });
+      }
+
+      exitPlayBtn.addEventListener('click', exitPlayMode);
+
+      // 3. 載入與卸載邏輯 (確保滑到該頁才完全載入，滑離則釋放記憶體)
+      function loadSlideGame(slide) {
+        const iframe = slide.querySelector('.game-iframe');
+        const loader = slide.querySelector('.loader-overlay');
+        const url = slide.dataset.url;
+
+        if (iframe.getAttribute('src') === url) return;
+
+        loader.classList.remove('hidden');
+        iframe.onload = () => {
+          loader.classList.add('hidden');
+        };
+        iframe.src = url;
+      }
+
+      function unloadSlideGame(slide) {
+        const iframe = slide.querySelector('.game-iframe');
+        const loader = slide.querySelector('.loader-overlay');
+        if (iframe.getAttribute('src')) {
+          iframe.removeAttribute('src');
+          loader.classList.remove('hidden');
+        }
+      }
+
+      // 4. IntersectionObserver 偵測目前停留的遊戲頁
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            const slide = entry.target;
+            const index = Number(slide.dataset.index);
+
+            if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
+              currentIndex = index;
+              pageIndicator.textContent = `${index + 1} / ${games.length}`;
+              loadSlideGame(slide);
+            } else if (!entry.isIntersecting && entry.intersectionRatio < 0.1) {
+              // 滑出視窗後卸載，避免多個遊戲同時佔用音效與效能
+              unloadSlideGame(slide);
+            }
+          });
+        },
+        {
+          root: container,
+          threshold: [0.05, 0.65]
+        }
+      );
+
+      slides.forEach((slide) => observer.observe(slide));
+
+      // 5. 網頁版空白鍵與方向鍵上下切換
+      function scrollToSlide(targetIndex) {
+        if (targetIndex < 0 || targetIndex >= slides.length) return;
+        slides[targetIndex].scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      window.addEventListener('keydown', (e) => {
+        // 如果正在遊玩遊戲中，按 Escape 可以退出遊玩模式
+        if (isPlaying) {
+          if (e.key === 'Escape') {
+            exitPlayMode();
+          }
+          return;
+        }
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (e.shiftKey) {
+            scrollToSlide(currentIndex - 1);
+          } else {
+            scrollToSlide(currentIndex + 1);
+          }
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          scrollToSlide(currentIndex + 1);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          scrollToSlide(currentIndex - 1);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          enterPlayMode(slides[currentIndex]);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
